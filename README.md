@@ -1,80 +1,75 @@
 <div align="center">
 
-# ⚡ Schnorarr
-
-**The Ultra-Fast, Cyberpunk-Styled Sync Monitor**
+<img src="assets/readme/hero.svg" width="100%" alt="Schnorarr: a sender folder syncs to a receiver folder over rsync, with a storage-token check before each copy, protected archives and dry-run previews">
 
 [![Go Report Card](https://goreportcard.com/badge/github.com/arumes31/schnorarr)](https://goreportcard.com/report/github.com/arumes31/schnorarr)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Docker Image](https://github.com/arumes31/schnorarr/actions/workflows/docker.yml/badge.svg)](https://github.com/arumes31/schnorarr/pkgs/container/schnorarr)
 
+**[Quick start](#-quick-start)** · **[How it works](#-how-it-works)** · **[Configuration](#-configuration)** · **[API](#-api-reference)** · **[Troubleshooting](#-troubleshooting)**
+
 </div>
 
-**Schnorarr** is a high-performance, real-time file synchronization monitor and orchestrator designed for media servers. It visualizes file transfers, manages conflicts, and ensures your media libraries stay in perfect sync across multiple servers.
+**Schnorarr** keeps media libraries in sync across servers. A **sender** scans your
+folders, works out what changed and pushes it with rsync to a **receiver**. A live
+dashboard shows every transfer, and the sync rules are built so a missing mount or a
+deleted folder never wipes out your remote library.
 
-## 🚀 Features
+## ✨ Why Schnorarr
 
-*   **Real-Time Dashboard:** Live WebSocket-powered updates for transfer speeds, ETA, and file progress.
-*   **Visual Transfer Graphs:** Per-engine speed history and global speed/latency charts.
-*   **Multi-Engine Support:** Monitor and control multiple sync pairs (Sender -> Receiver) simultaneously.
-*   **Smart Conflict Resolution:** Auto-detects and handles file conflicts with "Dry Run" previews.
-*   **Cyberpunk Aesthetics:** Fully themed UI with 5 distinct color palettes (Cyber Green, Plasma Purple, Nuclear Orange, Crimson Red, Midnight Blue).
-*   **Log Terminal:** Integrated web-based terminal for viewing real-time system logs with filtering.
-*   **Discord Notifications:** Get alerted on sync completion or critical errors.
-*   **Built-in Mesh VPN:** Optional Tailscale integration for secure, zero-config cross-network synchronization.
+- **Safe by default.** Top-level folders that exist only on the receiver are kept as
+  archives, and directories are never deleted, only files.
+- **Storage checks.** A shared token file must be present in both folders before
+  each copy, so an unmounted SMB share never looks like an empty library.
+- **Preview first.** A dry run lists what would change before anything runs.
+- **Live dashboard.** WebSocket updates for speed, ETA, per-file progress, speed and
+  latency charts, and a filterable log terminal. Five colour themes.
+- **Up to 10 sync engines** (sender → receiver pairs) with a shared bandwidth limit
+  and quiet hours.
+- **Alerts** to Discord or Telegram when a sync finishes or fails.
+- **Optional Tailscale** mesh VPN built in, so you don't need port forwarding.
 
-## Dashboard controls and accessibility
+## 🧭 How it works
 
-The dashboard puts engine status and actions before historical traffic. **Needs
-attention** filters engines blocked by storage or awaiting review. A storage
-failure includes the source/destination error, last check, and shared-token help.
-
-The active mode and deletion/conflict policy appear beside global controls.
-**Change policy** opens the settings section. Enabling automatic synchronization,
-automatic deletion approval, or sender override requires a review of its scope.
-Mode and conflict choices use segmented controls; deletion approval uses a switch.
-An animated packet travels from source to destination during live transfers. It
-pauses when updates are stale or the connection is offscreen; reduced-motion
-users see a static highlighted arrow.
-**Bandwidth & quiet hours** configures transfer limits; the live effective limit
-also appears beside Speed. **Appearance** contains themes shared with History.
-
-**Traffic history & charts** contains historical totals, speed/latency charts,
-and largest transfers. **Log tools** contains scrolling, expansion, clear, and
-download controls. **Sync help** explains archive semantics and storage checks.
-
-The connection indicator distinguishes live updates from last-known data during
-reconnection. A failed preview shows an error and retry control; execution stays
-disabled until a current preview loads. Dialogs support keyboard navigation and
-Escape. Global single-letter sync/pause shortcuts have been removed to prevent
-accidental operations. Reduced-motion preferences suppress decorative movement.
-
-Frontend regression checks use Node's built-in test runner:
-
-```sh
-node --test scripts/ui.test.cjs
-go test ./...
+```mermaid
+graph LR
+    subgraph "Local site (sender)"
+        A[Media source] --> B[Sync engine]
+        B --> C[Dashboard :8080]
+    end
+    subgraph "Remote site (receiver)"
+        D[rsync daemon :873] --> E[Media storage]
+        F[Engine API :8080]
+    end
+    B -- "data" --> D
+    B -- "manifest / stat / delete / health" --> F
 ```
 
-## 🛠️ Tech Stack
+| Role | Does | Ports |
+| :--- | :--- | :--- |
+| 📤 **Sender** | Scans local folders, diffs against the receiver, pushes files, serves the dashboard. Go, SQLite, WebSockets. | `8080` |
+| 📥 **Receiver** | Passive target: rsync daemon plus an authenticated API for manifests, stats and deletes. | `873`, `8080` |
 
-*   **Backend:** Go (Golang) 1.27.3+
-*   **Database:** SQLite (embedded, zero-conf)
-*   **Frontend:** HTML5, CSS3 (Variables), Vanilla JS (No heavy frameworks)
-*   **Communication:** WebSockets (Gorilla)
-*   **Deployment:** Docker / Docker Compose
+The final rsync path is `DEST_HOST::DEST_MODULE/SYNC_N_TARGET`:
 
-## 📦 Installation
+| Variable | Example | Result |
+| :--- | :--- | :--- |
+| `DEST_HOST` | `192.168.1.50` | `192.168.1.50::…` |
+| `DEST_MODULE` | `media` | `192.168.1.50::media/…` |
+| `SYNC_1_TARGET` | `movies` | `192.168.1.50::media/movies` |
+| `SYNC_2_TARGET` | `series/anime` | `192.168.1.50::media/series/anime` |
 
-### Docker Compose (Recommended)
+> [!TIP]
+> Make sure `DEST_MODULE` exists in the receiver's `rsyncd.conf`.
 
-Schnorarr can run in two modes: **Sender** (the orchestrator that monitors files and pushes them) and **Receiver** (the destination agent).
+## 🚀 Quick start
 
-#### Sender Configuration
-The Sender monitors local directories and orchestrates the sync process to a Receiver.
+Run one container on each side, with the same `RSYNC_PASSWORD` on both.
+
+<details open>
+<summary><b>Sender</b> (<code>docker-compose.yml</code>)</summary>
 
 ```yaml
-version: '3.8'
 services:
   schnorarr-sender:
     image: ghcr.io/arumes31/schnorarr:latest
@@ -84,7 +79,7 @@ services:
     volumes:
       - ./config:/config
       - ./tailscale-state:/var/lib/tailscale
-      - /mnt/media/movies:/source/movies
+      - /mnt/media/movies:/source/movies:ro
     environment:
       - MODE=sender
       - DEST_HOST=receiver-ip-or-hostname
@@ -102,17 +97,19 @@ services:
     restart: unless-stopped
 ```
 
-#### Receiver Configuration
-The Receiver acts as a passive target for the Sender.
+</details>
+
+<details open>
+<summary><b>Receiver</b> (<code>docker-compose.yml</code>)</summary>
 
 ```yaml
-version: '3.8'
 services:
   schnorarr-receiver:
     image: ghcr.io/arumes31/schnorarr:latest
     container_name: schnorarr-receiver
     ports:
       - "8080:8080"
+      - "873:873"
     environment:
       - MODE=receiver
       - RSYNC_USER=syncuser
@@ -127,110 +124,17 @@ services:
     restart: unless-stopped
 ```
 
-## 🔄 Sync Capabilities & Rules
+</details>
 
-### SMB / network share readiness
+Then:
 
-Each engine has a **Shared token** button. Its popup shows a persistent token,
-the source and destination folders, and **Copy token** / **Download token file**
-controls. No storage environment variables are required.
+1. Open the dashboard at `http://<sender>:8080` (user `admin`).
+2. Put each engine's **shared token** file in its source and destination folder
+   (see [Storage readiness](#-storage-readiness)). Until then the engine shows **STORAGE WAIT**.
+3. Preview the first sync, then let it run.
 
-1. Open **Shared token** on the engine.
-2. Download `.schnorarr-shared-token`, or create a plain text file with that
-   exact name and paste only the displayed token into it. A trailing newline
-   is allowed; do not add `.txt` to the filename.
-3. Place the same file directly in this engine's **source folder** and
-   **destination folder**, on their connected shares. For example, a movies
-   engine needs the file inside each movies folder, not just the share root.
-
-Schnorarr never creates these files on a share automatically: doing so could
-make an unmounted local directory look valid. Both files must match the engine's
-token. Token files and temporary probes are excluded from synchronization and
-protected from deletion. Each independently mounted sync folder needs its file.
-
-The dashboard remains available before setup. Engines show **STORAGE WAIT** and
-wait for their token files at startup. Once an update is found, storage is
-checked immediately before each new copy, after waiting for a transfer slot,
-and before retries. Renames, deletions, and directory creation are guarded too.
-The sender checks read access; the destination also performs a temporary
-write/flush/remove probe. The receiver remembers verified folder/token pairs
-in `/config/storage-tokens.json`, checks known folders at startup, and uses
-those expected tokens to independently guard each rsync transfer.
-
-Failed checks stop the current plan. Pending work retries on the existing
-`POLL_INTERVAL` and rescans after recovery; storage failures do not enter the
-one-hour per-file retry delay. Failed destination scans abort both previews
-and syncs instead of pretending the destination is empty.
-
-There is **no Docker healthcheck or idle storage probe**. `/health` remains
-a liveness endpoint. `/api/storage-ready` verifies a specific folder on demand;
-the sender sends the expected token in a header. The rsync hook uses
-`monitor --check-storage` to check its transfer path without opening the database.
-A probe has a five-second caller deadline; an SMB kernel call
-may take longer to unwind, and the process permits only one outstanding probe.
-These checks gate new work, not a transfer already in progress, and cannot
-make the check and subsequent filesystem operation atomic. A sender marker
-read can also be served from the SMB client's cache.
-
-Tokens survive restarts in the sender's `/config/history.db`. Keep the config
-volume; replacing it generates new tokens and requires updating the folder
-files. Both sender and receiver must run the updated version.
-
-This replaces `.schnorarr-share-id` and the previous `STORAGE_N_PATH` /
-`STORAGE_N_ID` variables. Old markers no longer satisfy readiness checks; use
-the token from the engine popup in the new filename instead.
-
-Schnorarr uses a **Smart Sync** strategy designed specifically for media libraries, minimizing the risk of accidental data loss.
-
-### The "Smart Deletion" Logic
-Regardless of the configured rule name (`series`, `flat`, etc.), the engine currently applies a unified safety logic:
-
-1.  **Updates & Additions**: Files are transferred if they are new or if the source version is newer/different in size.
-2.  **Protected Archives**: if a **top-level directory** exists on the Receiver but *not* on the Sender, it is treated as an "Archive" and **ignored**.
-    *   *Example*: You delete `/source/movies/Matrix_Trilogy` locally to save space. Schnorarr sees `Matrix_Trilogy` on the receiver is unique and **will not delete it**.
-3.  **Standard Deletions**: If a directory exists on *both* sides, but a file inside it is deleted from source, it **will be deleted** from the receiver.
-    *   *Example*: You delete `movie.nfo` inside `/source/movies/Avatar/`. Since `/source/movies/Avatar/` still exists, `movie.nfo` is deleted from the receiver.
-4.  **Directory Safety**: The sync engine currently **never deletes directories**, only files. This prevents recursive deletion accidents. Empty directories may remain on the receiver.
-
-## ⚙️ Configuration (Environment Variables)
-
-### General
-
-| Variable | Description | Default |
-| :--- | :--- | :--- |
-| `MODE` | `sender` or `receiver` | `sender` |
-| `PORT` | Web UI / API Port | `8080` |
-| `PUID` / `PGID` | User/Group ID for file permissions | `1000` |
-| `TAILSCALE_AUTHKEY` | Optional: Tailscale Auth Key for built-in mesh VPN | - |
-| `TAILSCALE_UP_ARGS` | Optional: Extra arguments for `tailscale up` | - |
-| `AUTH_ENABLED` | Dashboard login. Only the literal `false` disables it | `true` |
-| `ADMIN_USER` / `ADMIN_PASS` | Dashboard credentials. If `ADMIN_PASS` is unset (or the old default `schnorarr`), a temporary password is generated and printed in the container log at each start | `admin` / generated |
-| `RSYNC_PASSWORD` | **Required.** Shared secret for rsync auth; also authenticates the sender's calls to the receiver API | - |
-| `ENGINE_API_KEY` | Optional: separate shared secret for the receiver API (`/api/manifest`, `/api/stat`, `/api/delete`). Defaults to `RSYNC_PASSWORD`; must match on both sides | `RSYNC_PASSWORD` |
-
-### Sender Specific
-
-| Variable | Description | Example |
-| :--- | :--- | :--- |
-| `DEST_HOST` | Hostname or IP of the Receiver | `192.168.1.50` |
-| `DEST_MODULE` | Rsync module name on Receiver | `media` |
-| `BWLIMIT_MBPS` | Initial global bandwidth limit in Mbps (fallback; the value saved from the dashboard's Traffic Shaping card takes precedence) | `50` |
-| `SYNC_N_SOURCE` | Source path for engine `N` (1-10) | `/source/movies` |
-| `SYNC_N_TARGET` | Target path for engine `N` (1-10) | `media/movies` |
-| `SYNC_N_RULE` | Sync rule (`standard`, `series`, `flat`) | `series` |
-| `SYNC_INCLUDE` | Global file filter (default: `*.mkv,*.mp4,*.avi`) | `*.mkv,*.mp4` |
-| `SYNC_N_INCLUDE` | Per-engine file filter override (N=1-10) | `*.txt` |
-| `DISCORD_WEBHOOK_URL` | Discord webhook for notifications | `https://...` |
-| `TELEGRAM_BOT_TOKEN` | Telegram bot token | `123456:ABC...` |
-| `TELEGRAM_CHAT_ID` | Telegram chat ID | `987654321` |
-
-### Receiver Specific
-
-| Variable | Description | Default |
-| :--- | :--- | :--- |
-| `RSYNC_CONFIG` | Custom path to rsyncd.conf | `/etc/rsyncd.conf` |
-
-### Manual Build
+<details>
+<summary>Build from source</summary>
 
 ```bash
 git clone https://github.com/arumes31/schnorarr.git
@@ -239,156 +143,216 @@ go build -o schnorarr ./cmd/monitor
 ./schnorarr
 ```
 
-## 🛣️ Path Mapping Guide
+</details>
 
-It is important to understand how Schnorarr constructs the final rsync destination path. The formula is:
-`RECEIVER_IP / DEST_MODULE / SYNC_N_TARGET`
+## 🔄 Sync rules
 
-| Variable | Scope | Example Value | Resulting Path |
-| :--- | :--- | :--- | :--- |
-| `DEST_HOST` | Global | `192.168.1.50` | `192.168.1.50::...` |
-| `DEST_MODULE` | Global | `media` | `192.168.1.50::media/...` |
-| `SYNC_1_TARGET` | Engine 1 | `movies` | `192.168.1.50::media/movies` |
-| `SYNC_2_TARGET` | Engine 2 | `series/anime` | `192.168.1.50::media/series/anime` |
+Whatever the rule name (`standard`, `series`, `flat`), the engine applies the same
+safety logic:
 
-> [!TIP]
-> Ensure the `DEST_MODULE` exists in the Receiver's `rsyncd.conf` (usually mapped to a physical path like `/data`).
+1. **Updates and additions.** A file is copied when it is new, newer or a different size.
+2. **Protected archives.** A **top-level directory** that exists on the receiver but
+   not on the sender is ignored.
+   *Example:* you delete `/source/movies/Matrix_Trilogy` locally to save space. The
+   receiver copy stays.
+3. **Normal deletions.** If a directory exists on both sides and a file inside it is
+   deleted on the sender, it is deleted on the receiver.
+   *Example:* deleting `movie.nfo` in `/source/movies/Avatar/` removes it remotely too.
+4. **No directory deletes.** The engine never deletes directories, so a recursive
+   accident can't happen. Empty directories may stay on the receiver.
 
-## 🔔 Notification Setup (Pro)
+## 💾 Storage readiness
 
-Schnorarr can send real-time alerts to Discord and Telegram. Here is how to get your credentials:
+Each engine has a **Shared token** button. Its popup shows a persistent token, the
+source and destination folders, and **Copy token** / **Download token file** controls.
+No storage environment variables are needed.
 
-### Discord
-1.  Open **Server Settings** -> **Integrations** -> **Webhooks**.
-2.  Click **New Webhook**, select the target channel.
-3.  Click **Copy Webhook URL** and paste it into `DISCORD_WEBHOOK_URL`.
+1. Open **Shared token** on the engine.
+2. Download `.schnorarr-shared-token`, or create a plain text file with exactly that
+   name and paste only the token into it. A trailing newline is fine; don't add `.txt`.
+3. Put the same file directly in the engine's **source folder** and **destination
+   folder** on their shares. A movies engine needs it inside each movies folder, not
+   just the share root.
 
-### Telegram
-1.  **Bot Token**: Message [@BotFather](https://t.me/botfather) and use `/newbot` to get your API Token.
-2.  **Chat ID**: 
-    - Message [@getIDbot](https://t.me/getidbot) to get your personal `Chat ID`.
-    - Or, add your bot to a group and message [@myidbot](https://t.me/myidbot) inside the group.
+Schnorarr never creates these files itself: that could make an unmounted local
+directory look valid. Token files and temporary probes are excluded from sync and
+protected from deletion.
 
-## 🏗️ Architecture
+<details>
+<summary>How the checks work</summary>
 
-Schnorarr operates as a distributed system with two specialized roles:
+- Engines wait for their token files at startup. Once an update is found, storage is
+  checked right before each new copy, after waiting for a transfer slot, and before
+  retries. Renames, deletions and directory creation are guarded too.
+- The sender checks read access. The destination also does a temporary
+  write/flush/remove probe. The receiver remembers verified folder/token pairs in
+  `/config/storage-tokens.json`, checks known folders at startup, and uses those
+  tokens to guard each rsync transfer independently.
+- A failed check stops the current plan. Pending work retries on `POLL_INTERVAL` and
+  rescans after recovery; storage failures don't trigger the one-hour per-file retry
+  delay. A failed destination scan aborts previews and syncs instead of treating the
+  destination as empty.
+- There is no Docker healthcheck or idle storage probe. `/health` is a liveness
+  endpoint. `/api/storage-ready` checks one folder on demand, with the expected token
+  sent in a header. The rsync hook runs `monitor --check-storage` without opening the
+  database.
+- A probe has a five-second caller deadline; an SMB kernel call may take longer to
+  unwind, and only one probe runs at a time. Checks gate new work, not a transfer
+  already running, and can't make the check and the following file operation atomic.
+  A sender marker read can be served from the SMB client cache.
+- Tokens survive restarts in the sender's `/config/history.db`. Keep the config
+  volume: replacing it generates new tokens and you must update the folder files.
+  Sender and receiver must both run a version with this feature.
 
-### 📤 Sender (Orchestrator)
-- **Responsibility**: Monitors local directories, calculates diffs, and pushes data.
-- **Components**: Go Sync Engine, SQLite Database, WebSocket Hub, Dashboard UI.
-- **Port**: `8080` (Web UI/API).
+**Upgrading:** this replaces `.schnorarr-share-id` and the old `STORAGE_N_PATH` /
+`STORAGE_N_ID` variables. Old markers no longer pass; use the token from the engine
+popup in the new filename.
 
-### 📥 Receiver (Agent)
-- **Responsibility**: Passive data target.
-- **Components**: Rsync Daemon, Health Reporter.
-- **Ports**: `873` (Rsync), `8080` (Health Check).
+</details>
 
-```mermaid
-graph LR
-    subgraph "Local Site (Sender)"
-        A[Media Source] --> B[Sync Engine]
-        B --> C[Dashboard UI]
-    end
-    subgraph "Remote Site (Receiver)"
-        D[Rsync Daemon] --> E[Media Storage]
-        F[Health Agent]
-    end
-    B -- "Data (Port 873)" --> D
-    B -- "Status (Port 8080)" --> F
-```
+## 📊 Dashboard
 
-## 🔒 Security & Privacy
+- **Engine status first.** Storage-blocked and active engines appear first; **Needs
+  attention** filters engines blocked by storage or waiting for review. A storage
+  failure shows the source/destination error, the last check and token help.
+- **Current transfers.** Per-engine progress, speed, elapsed time and speed history,
+  with global speed and the live effective bandwidth limit above. An animated packet
+  moves from source to destination during transfers.
+- **Policy controls.** The active mode and deletion/conflict policy sit beside the
+  global controls. Turning on automatic sync, automatic deletion approval or sender
+  override asks you to review its scope first.
+- **Bandwidth & quiet hours**, **Traffic history & charts** (totals, speed and
+  receiver latency, largest transfers in 24 h), **Log tools** and **Sync help**.
+- **Accessibility.** Dialogs work with the keyboard and Escape. Single-letter
+  sync/pause shortcuts were removed to avoid accidents. Reduced-motion settings turn
+  off decorative movement. The connection indicator shows when you're looking at
+  last-known data during a reconnect. A failed preview shows a retry button, and
+  execution stays disabled until a current preview loads.
 
-*   **Zero-Exposure**: Schnorarr does *not* require port forwarding. When used with the built-in **Tailscale** integration, your data stays within your private WireGuard® mesh.
-*   **Encrypted Data**: All synchronization traffic over Tailscale is end-to-end encrypted.
-*   **Authentication**: `RSYNC_PASSWORD` is required on the receiver (the container refuses to start without it, or with the old `secretpassword` default). The same secret (or `ENGINE_API_KEY`) authenticates the sender's manifest, stat and delete calls to the receiver API.
-*   **Dashboard login**: Enabled by default, including in the published image (older images baked in `AUTH_ENABLED=false`; if you relied on that, set `AUTH_ENABLED=false` explicitly, ideally only on a loopback/VPN-bound port). Set `ADMIN_PASS`; otherwise a temporary password is printed in the container log. Failed logins are rate-limited per IP. The session cookie is marked `Secure` only when the request arrives over HTTPS (directly or via a proxy sending `X-Forwarded-Proto: https`); put the dashboard behind a TLS reverse proxy if it is reachable beyond your LAN.
-*   **Rsync daemon**: rsync on port 873 is unencrypted. Run it over Tailscale/VPN, and restrict it with `RSYNC_HOSTS_ALLOW` (rsync `hosts allow` syntax, default `*`). `RSYNC_UID` / `RSYNC_GID` (default `root`) set the user the daemon writes files as.
-*   **Notifications**: The dashboard only accepts `https://discord.com/api/webhooks/...` URLs; notification requests do not follow redirects.
-*   **Capabilities**: `NET_ADMIN` and `/dev/net/tun` are only needed for the built-in Tailscale; drop them from your compose file if you do not use it.
-*   **Minimal Footprint**: The binary is statically compiled with no external dependencies (except rsync).
+## 🔧 Configuration
 
-## 💡 Best Practices
-
-- **Read-Only Mounting**: Mount your source volumes as `:ro` on the **Sender** for peace of mind. Schnorarr never needs to write to the source.
-- **Log Management**: Map `/config` to a persistent volume to preserve sync history and database across updates.
-- **Memory Optimization**: For massive libraries (100k+ files), ensure your container has at least 512MB RAM for manifest hashing.
-
-## 📊 Dashboard Guide
-
-The dashboard prioritizes operational decisions:
-
-*   **Engine status**: Storage-blocked and active engines appear first on load. The attention filter follows live state without moving focused controls.
-*   **Current transfers**: Per-engine progress, speed, elapsed time, and speed history, with global speed and effective bandwidth limits above.
-*   **Engine details**: Per-engine traffic totals, reliability grade, layout rule, and shared-token instructions.
-*   **Traffic history & charts**: Today/all-time totals, speed and receiver-latency charts, and largest transfers in the last 24 hours.
-*   **Live logs**: Search and level filtering, with named utility controls under Log tools.
-
-## 🎛️ Advanced Configuration
-
-Beyond the basic setup, you can fine-tune Schnorarr using these environment variables:
+### General
 
 | Variable | Description | Default |
 | :--- | :--- | :--- |
-| `MIN_DISK_SPACE_GB` | (Sender) Stop syncing if source disk space falls below this. | `0` (Disabled) |
-| `MAX_RETRIES` | (Sender) Number of attempts to connect to receiver before failing. | `30` |
-| `CONFIG_DIR` | Path to store logs and database. | `/config` |
-| `DB_PATH` | Path to the SQLite database file. | `filepath.Join(CONFIG_DIR, "schnorarr.db")` |
-| `SOURCE_DIR` | (Receiver) Root directory for manifests and synchronized targets. | `/data` |
-| `RSYNC_MODULE_PATH` | (Receiver) Base filesystem path corresponding to the rsync module root. | `/data` |
-| `BWLIMIT_MBPS` | Initial global bandwidth limit for all transfers in Mbps. Shared across active engines and adjustable at runtime from Bandwidth & quiet hours; the saved dashboard value wins over this env var. | `0` (Unlimited) |
-| `RSYNC_PASSWORD` | Required: shared password for rsync transfers and the receiver API. | - |
-| `RSYNC_HOSTS_ALLOW` | (Receiver) rsync `hosts allow` value, e.g. the sender IP or `100.64.0.0/10`. | `*` |
-| `RSYNC_UID` / `RSYNC_GID` | (Receiver) user/group the rsync daemon writes files as. | `root` |
-| `POLL_INTERVAL` | (Sender) Frequency in seconds to check for file changes. | `60` |
-| `WATCH_INTERVAL` | (Sender) Frequency in seconds for a full safety reconciliation scan. | `43200` (12h) |
+| `MODE` | `sender` or `receiver` | `sender` |
+| `AUTH_ENABLED` | Dashboard login. Only the literal `false` disables it | `true` |
+| `ADMIN_USER` / `ADMIN_PASS` | Dashboard credentials. If `ADMIN_PASS` is unset (or the old default `schnorarr`), a temporary password is printed in the container log at each start | `admin` / generated |
+| `RSYNC_USER` | rsync user name | - |
+| `RSYNC_PASSWORD` | **Required.** Shared secret for rsync, also authenticates the sender's calls to the receiver API | - |
+| `ENGINE_API_KEY` | Separate shared secret for the receiver API (`/api/manifest`, `/api/stat`, `/api/delete`). Must match on both sides | `RSYNC_PASSWORD` |
+| `TAILSCALE_AUTHKEY` | Tailscale auth key for the built-in mesh VPN | - |
+| `TAILSCALE_UP_ARGS` | Extra arguments for `tailscale up` | - |
+| `DB_PATH` | SQLite database file | `/config/history.db` |
 
-### Sync Engine Tuning
-Schnorarr is optimized for low CPU usage:
-- **Scan Concurrency**: 8 parallel workers.
-- **Polling Interval**: Full "safety" scan runs every `POLL_INTERVAL` seconds (default: 60s).
-- **Full Refresh**: Massive reconciliation scan runs every `WATCH_INTERVAL` seconds (default: 12h).
+### Sender
 
-## 🔌 API Reference
+| Variable | Description | Default / example |
+| :--- | :--- | :--- |
+| `DEST_HOST` | Receiver hostname or IP | `192.168.1.50` |
+| `DEST_MODULE` | rsync module on the receiver | `media` |
+| `SYNC_N_SOURCE` | Source path for engine `N` (1-10) | `/source/movies` |
+| `SYNC_N_TARGET` | Target path for engine `N` (1-10) | `media/movies` |
+| `SYNC_N_RULE` | Sync rule (`standard`, `series`, `flat`) | `series` |
+| `SYNC_INCLUDE` | Global file filter | `*.mkv,*.mp4,*.avi` |
+| `SYNC_N_INCLUDE` | Per-engine file filter override | `*.txt` |
+| `BWLIMIT_MBPS` | Initial global bandwidth limit in Mbps, shared by all engines. The value saved in the dashboard wins | `0` (unlimited) |
+| `POLL_INTERVAL` | Seconds between change checks | `60` |
+| `WATCH_INTERVAL` | Seconds between full reconciliation scans | `43200` (12 h) |
+| `MIN_DISK_SPACE_GB` | Refuse to start if free disk space is below this | `0` (off) |
+| `DISCORD_WEBHOOK_URL` | Discord webhook for alerts | `https://...` |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | Telegram alerts | `123456:ABC...` / `987654321` |
 
-Power users can interact with Schnorarr via its HTTP and WebSocket endpoints:
+### Receiver
 
-### Sender (Orchestrator) Endpoints
+| Variable | Description | Default |
+| :--- | :--- | :--- |
+| `SOURCE_DIR` | Root directory for manifests and synced targets | `/data` |
+| `RSYNC_MODULE_PATH` | Filesystem path of the rsync module root | `/data` |
+| `RSYNC_HOSTS_ALLOW` | rsync `hosts allow`, e.g. the sender IP or `100.64.0.0/10` | `*` |
+| `RSYNC_UID` / `RSYNC_GID` | User/group the rsync daemon writes files as | `root` |
+
+Scans use 8 parallel workers to keep CPU use low.
+
+### Notifications
+
+- **Discord:** Server Settings → Integrations → Webhooks → New Webhook → pick a
+  channel → **Copy Webhook URL** into `DISCORD_WEBHOOK_URL`.
+- **Telegram:** get a bot token from [@BotFather](https://t.me/botfather) with
+  `/newbot`. Get your chat ID from [@getIDbot](https://t.me/getidbot), or add the bot
+  to a group and ask [@myidbot](https://t.me/myidbot) there.
+
+## 🔒 Security
+
+- **No port forwarding needed.** With the built-in Tailscale, traffic stays inside
+  your private WireGuard® mesh and is end-to-end encrypted.
+- **Receiver auth.** The receiver refuses to start without `RSYNC_PASSWORD` (or with
+  the old `secretpassword` default). The same secret, or `ENGINE_API_KEY`,
+  authenticates the sender's manifest, stat and delete calls.
+- **Dashboard login** is on by default, including in the published image. Older
+  images baked in `AUTH_ENABLED=false`; if you relied on that, set it explicitly,
+  ideally only on a loopback or VPN-bound port. Failed logins are rate-limited per IP.
+  The session cookie is `Secure` only over HTTPS (directly or via a proxy sending
+  `X-Forwarded-Proto: https`), so put the dashboard behind a TLS reverse proxy if it
+  is reachable beyond your LAN.
+- **rsync on port 873 is unencrypted.** Run it over Tailscale or a VPN and restrict
+  it with `RSYNC_HOSTS_ALLOW`.
+- **Notifications** accept only `https://discord.com/api/webhooks/...` URLs and don't
+  follow redirects.
+- **Capabilities.** `NET_ADMIN` and `/dev/net/tun` are only needed for Tailscale;
+  drop them if you don't use it.
+- **Small footprint.** One static binary; rsync is the only external dependency.
+
+**Best practices:** mount sender sources `:ro` (Schnorarr never writes to them), keep
+`/config` on a persistent volume, and give the container at least 512 MB RAM for
+libraries over 100k files.
+
+## 🔌 API reference
+
+### Sender
 
 | Endpoint | Method | Description |
 | :--- | :--- | :--- |
-| `/health` | `GET` | Returns JSON status of sender and receiver. |
-| `/history` | `GET` | Returns the last 50 sync events. |
-| `/history/export` | `GET` | Exports complete sync event history as a downloadable file. |
-| `/api/settings/bwlimit` | `POST` | Updates the global bandwidth limit dynamically. |
-| `/api/storage-ready` | `GET` | Validates target storage readiness and shared token verification. |
-| `/ws` | `GET` | Real-time WebSocket connection for live transfers, events, and log streams. |
-| `/api/engines/bulk` | `POST` | `{"action": "pause"\|"resume"}` - Controls all engines simultaneously. |
-| `/api/engine/:id/sync` | `POST` | Triggers immediate manual sync for engine `id`. |
-| `/api/engine/:id/pause` | `POST` | Pauses a specific engine. |
-| `/api/engine/:id/resume` | `POST` | Resumes a specific engine. |
-| `/api/engine/:id/preview` | `GET` | Returns JSON list of files that *would* be synced (Dry Run). |
-| `/api/engine/:id/alias` | `POST` | Sets a custom alias label for engine `id`. |
-| `/api/engine/:id/shared-token` | `GET` | Retrieves shared token verification file instructions. |
+| `/health` | `GET` | JSON status of sender and receiver |
+| `/history` | `GET` | Last 50 sync events |
+| `/history/export` | `GET` | Full sync history as a download |
+| `/api/settings/bwlimit` | `POST` | Change the global bandwidth limit |
+| `/api/storage-ready` | `GET` | Check storage readiness and the shared token |
+| `/ws` | `GET` | WebSocket for live transfers, events and logs |
+| `/api/engines/bulk` | `POST` | `{"action": "pause"\|"resume"}` for all engines |
+| `/api/engine/:id/sync` | `POST` | Start a manual sync |
+| `/api/engine/:id/pause` | `POST` | Pause an engine |
+| `/api/engine/:id/resume` | `POST` | Resume an engine |
+| `/api/engine/:id/preview` | `GET` | Files that *would* sync (dry run) |
+| `/api/engine/:id/alias` | `POST` | Set a display name |
+| `/api/engine/:id/shared-token` | `GET` | Shared token file instructions |
 
-### Receiver Endpoints (Authenticated via `ENGINE_API_KEY` / `RSYNC_PASSWORD`)
+### Receiver (authenticated with `ENGINE_API_KEY` / `RSYNC_PASSWORD`)
 
 | Endpoint | Method | Description |
 | :--- | :--- | :--- |
-| `/api/manifest` | `POST` | Computes and returns directory file manifests and hash digests for diffing. |
-| `/api/stat` | `POST` | Returns metadata and existence status for requested remote files. |
-| `/api/delete` | `POST` | Safely removes deleted or pruned files from remote storage. |
+| `/api/manifest` | `POST` | Directory manifests and hashes for diffing |
+| `/api/stat` | `POST` | Metadata and existence of remote files |
+| `/api/delete` | `POST` | Remove deleted or pruned files |
 
-## 🛠️ Troubleshooting
+## 🩺 Troubleshooting
 
-*   **Receiver Offline**: Ensure `DEST_HOST` is reachable from the sender container and port `873` (rsync) and `8080` (health) are open.
-*   **Permission Denied**: Check `PUID`/`PGID` settings. Ensure the container has write access to the mounted volumes.
-*   **Stuck Sync**: Use the **"Reset Engine"** button in the dashboard to force a full re-scan.
+- **Receiver offline:** check that `DEST_HOST` is reachable from the sender container
+  and ports `873` (rsync) and `8080` (API) are open.
+- **Engine stuck on STORAGE WAIT:** the token file is missing or wrong in the source
+  or destination folder, or the share is not mounted. The engine card shows which side failed.
+- **Permission denied:** check `RSYNC_UID` / `RSYNC_GID` on the receiver and that the
+  container can write to the mounted volume.
 
-## 🖼️ Screenshots
+## 🧑‍💻 Development
 
-The responsive dark dashboard is served directly by the sender on port `8080` (e.g. `http://localhost:8080`), featuring real-time engine status cards, live transfer gauges, and log inspection.
+Go 1.27.4+, SQLite, vanilla HTML/CSS/JS, Gorilla WebSockets. Tests:
+
+```sh
+go test ./...
+node --test scripts/ui.test.cjs
+```
 
 ## 📜 License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+MIT. See [LICENSE](LICENSE).
