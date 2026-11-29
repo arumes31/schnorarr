@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 440" width="100%" role="img" aria-labelledby="t d">
+  <title id="t">Schnorarr</title>
+  <desc id="d">A sender folder syncs to a receiver folder over rsync. Each copy is checked against a shared storage token first, archives on the receiver are protected, and changes can be previewed as a dry run.</desc>
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#12301f" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="wire" x1="0" x2="1">
+      <stop offset="0" stop-color="#00ff9c" stop-opacity=".25"/>
+      <stop offset=".5" stop-color="#00ff9c"/>
+      <stop offset="1" stop-color="#00ff9c" stop-opacity=".25"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="440" rx="24" fill="#070d0a"/>
+  <rect width="1200" height="440" rx="24" fill="url(#grid)"/>
+  <rect x="1.5" y="1.5" width="1197" height="437" rx="23" fill="none" stroke="#1d4a32" stroke-width="3"/>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+    <text x="60" y="92" fill="#00ff9c" font-size="56" font-weight="700">⚡ schnorarr</text>
+    <text x="60" y="136" fill="#b8f5d6" font-size="24">Safe media-library sync between servers, watched live.</text>
+
+    <!-- sender -->
+    <rect x="60" y="190" width="360" height="150" rx="16" fill="#0c1a13" stroke="#00ff9c" stroke-width="2"/>
+    <text x="84" y="226" fill="#5fae86" font-size="20">SENDER · dashboard :8080</text>
+    <text x="84" y="270" fill="#e6fff2" font-size="26">/source/movies</text>
+    <text x="84" y="312" fill="#00ff9c" font-size="20">● scan · diff · preview</text>
+
+    <!-- wire -->
+    <path d="M420 265H780" stroke="url(#wire)" stroke-width="4" stroke-dasharray="14 10"/>
+    <path d="M766 253l16 12-16 12" fill="none" stroke="#00ff9c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="566" y="253" width="24" height="24" rx="5" fill="#00ff9c"/>
+    <text x="600" y="232" fill="#b8f5d6" font-size="20" text-anchor="middle">rsync :873</text>
+    <text x="600" y="310" fill="#5fae86" font-size="20" text-anchor="middle">token checked first</text>
+
+    <!-- receiver -->
+    <rect x="780" y="190" width="360" height="150" rx="16" fill="#0c1a13" stroke="#00ff9c" stroke-width="2"/>
+    <text x="804" y="226" fill="#5fae86" font-size="20">RECEIVER · rsyncd</text>
+    <text x="804" y="270" fill="#e6fff2" font-size="26">/data/movies</text>
+    <text x="804" y="312" fill="#00ff9c" font-size="20">● archives kept</text>
+
+    <text x="60" y="394" fill="#5fae86" font-size="20">$ STORAGE OK   ·   DRY-RUN PREVIEW   ·   NO DIRECTORY DELETES   ·   TAILSCALE READY</text>
+  </g>
+</svg>
