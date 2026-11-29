@@ -55,12 +55,12 @@ The final rsync path is `DEST_HOST::DEST_MODULE/SYNC_N_TARGET`:
 | Variable | Example | Result |
 | :--- | :--- | :--- |
 | `DEST_HOST` | `192.168.1.50` | `192.168.1.50::…` |
-| `DEST_MODULE` | `media` | `192.168.1.50::media/…` |
-| `SYNC_1_TARGET` | `movies` | `192.168.1.50::media/movies` |
-| `SYNC_2_TARGET` | `series/anime` | `192.168.1.50::media/series/anime` |
+| `DEST_MODULE` | `video-sync` | `192.168.1.50::video-sync/…` |
+| `SYNC_1_TARGET` | `movies` | `192.168.1.50::video-sync/movies` |
+| `SYNC_2_TARGET` | `series/anime` | `192.168.1.50::video-sync/series/anime` |
 
 > [!TIP]
-> Make sure `DEST_MODULE` exists in the receiver's `rsyncd.conf`.
+> The image's rsync module is `video-sync`, rooted at `/data` on the receiver. Mount your storage there and keep `DEST_MODULE=video-sync`.
 
 ## 🚀 Quick start
 
@@ -83,9 +83,9 @@ services:
     environment:
       - MODE=sender
       - DEST_HOST=receiver-ip-or-hostname
-      - DEST_MODULE=media
+      - DEST_MODULE=video-sync # module name in the image's rsyncd.conf
       - SYNC_1_SOURCE=/source/movies
-      - SYNC_1_TARGET=media/movies
+      - SYNC_1_TARGET=movies
       - SYNC_1_RULE=series
       - BWLIMIT_MBPS=100
       - RSYNC_USER=syncuser
@@ -119,7 +119,7 @@ services:
       # - TAILSCALE_AUTHKEY=tskey-auth-xxxx
       # - TAILSCALE_UP_ARGS=--accept-routes
     volumes:
-      - /mnt/storage/media:/media
+      - /mnt/storage/media:/data # rsync module root
       - ./tailscale-state:/var/lib/tailscale
     restart: unless-stopped
 ```
@@ -250,7 +250,7 @@ popup in the new filename.
 | Variable | Description | Default / example |
 | :--- | :--- | :--- |
 | `DEST_HOST` | Receiver hostname or IP | `192.168.1.50` |
-| `DEST_MODULE` | rsync module on the receiver | `media` |
+| `DEST_MODULE` | rsync module on the receiver | `video-sync` |
 | `SYNC_N_SOURCE` | Source path for engine `N` (1-10) | `/source/movies` |
 | `SYNC_N_TARGET` | Target path for engine `N` (1-10) | `media/movies` |
 | `SYNC_N_RULE` | Sync rule (`standard`, `series`, `flat`) | `series` |

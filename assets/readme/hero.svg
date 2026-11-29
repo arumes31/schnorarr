@@ -35,7 +35,7 @@
     <!-- receiver -->
     <rect x="780" y="190" width="360" height="150" rx="16" fill="#0c1a13" stroke="#00ff9c" stroke-width="2"/>
     <text x="804" y="226" fill="#5fae86" font-size="20">RECEIVER · rsyncd</text>
-    <text x="804" y="270" fill="#e6fff2" font-size="26">/media/movies</text>
+    <text x="804" y="270" fill="#e6fff2" font-size="26">/data/movies</text>
     <text x="804" y="312" fill="#00ff9c" font-size="20">● archives kept</text>
 
     <text x="60" y="394" fill="#5fae86" font-size="20">$ STORAGE OK   ·   DRY-RUN PREVIEW   ·   NO DIRECTORY DELETES   ·   TAILSCALE READY</text>
