@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -47,12 +48,18 @@ func ValidateDiscordWebhook(raw string) error {
 
 // redactURL drops the request URL from transport errors: webhook URLs and
 // Telegram bot URLs carry the credential and would otherwise reach the logs.
+// Only network errors (host/port, no path) are kept; anything else, such as a
+// malformed redirect Location echoing the URL, becomes a generic error.
 func redactURL(err error) error {
 	var ue *url.Error
-	if errors.As(err, &ue) {
+	if !errors.As(err, &ue) {
+		return err
+	}
+	var ne net.Error
+	if errors.As(ue.Err, &ne) {
 		return ue.Err
 	}
-	return err
+	return errors.New("request failed")
 }
 
 // Notifier defines the interface for sending notifications
