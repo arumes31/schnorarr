@@ -1,6 +1,11 @@
 package notification
 
-import "testing"
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
 
 func TestValidateDiscordWebhook(t *testing.T) {
 	valid := []string{
@@ -32,5 +37,27 @@ func TestValidateDiscordWebhook(t *testing.T) {
 func TestClientDoesNotFollowRedirects(t *testing.T) {
 	if httpClient.CheckRedirect == nil || httpClient.Timeout == 0 {
 		t.Fatal("notification client must have a timeout and refuse redirects")
+	}
+}
+
+func TestSendErrorsDoNotLeakSecrets(t *testing.T) {
+	// Port 0 fails to connect immediately, producing a transport error that
+	// would otherwise embed the full webhook URL.
+	d := &Discord{WebhookURL: "https://127.0.0.1:0/api/webhooks/1/SECRETTOKEN"}
+	err := d.Send("m", "INFO")
+	if err == nil || strings.Contains(err.Error(), "SECRETTOKEN") {
+		t.Errorf("error leaks secret or is nil: %v", err)
+	}
+}
+
+func TestMalformedRedirectDoesNotLeakSecrets(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "/api/webhooks/1/SECRETTOKEN%ZZ")
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer srv.Close()
+	d := &Discord{WebhookURL: srv.URL + "/api/webhooks/1/SECRETTOKEN"}
+	if err := d.Send("m", "INFO"); err == nil || strings.Contains(err.Error(), "SECRETTOKEN") {
+		t.Errorf("error leaks secret or is nil: %v", err)
 	}
 }
