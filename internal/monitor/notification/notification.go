@@ -45,6 +45,16 @@ func ValidateDiscordWebhook(raw string) error {
 	return nil
 }
 
+// redactURL drops the request URL from transport errors: webhook URLs and
+// Telegram bot URLs carry the credential and would otherwise reach the logs.
+func redactURL(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err
+	}
+	return err
+}
+
 // Notifier defines the interface for sending notifications
 type Notifier interface {
 	Send(msg, msgType string) error
@@ -106,7 +116,7 @@ func (d *Discord) Send(msg, msgType string) error {
 
 	resp, err := httpClient.Post(d.WebhookURL, "application/json", bytes.NewBuffer(jsonBody))
 	if err != nil {
-		return fmt.Errorf("discord request failed: %w", err)
+		return fmt.Errorf("discord request failed: %w", redactURL(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -130,7 +140,7 @@ func (t *Telegram) Send(msg, msgType string) error {
 		"text":    {msg},
 	})
 	if err != nil {
-		return fmt.Errorf("telegram request failed: %w", err)
+		return fmt.Errorf("telegram request failed: %w", redactURL(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
