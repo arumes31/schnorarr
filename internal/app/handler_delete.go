@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"schnorarr/internal/storage"
 )
 
@@ -45,11 +46,22 @@ func (a *App) DeleteHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var err error
+	// os.Root keeps the delete inside the share even through symlinks.
+	root, err := os.OpenRoot(a.Storage.Root)
+	if err != nil {
+		http.Error(w, "storage unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	defer func() { _ = root.Close() }()
+	rel, err := filepath.Rel(a.Storage.Root, fullPath)
+	if err != nil {
+		http.Error(w, "Invalid path", http.StatusBadRequest)
+		return
+	}
 	if isDir {
-		err = os.RemoveAll(fullPath)
+		err = root.RemoveAll(rel)
 	} else {
-		err = os.Remove(fullPath)
+		err = root.Remove(rel)
 	}
 
 	if err != nil {

@@ -29,8 +29,8 @@ func (a *App) StatHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Sanitize the path
-	cleanPath := filepath.Clean(queryPath)
-	if strings.HasPrefix(cleanPath, "..") {
+	cleanPath := filepath.Clean(strings.TrimLeft(queryPath, "/"))
+	if !filepath.IsLocal(cleanPath) {
 		http.Error(w, "invalid path", http.StatusBadRequest)
 		return
 	}
