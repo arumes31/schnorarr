@@ -789,7 +789,7 @@ async function editAlias(id) {
                 el.innerText = next.trim();
                 el.setAttribute('aria-label', `Rename ${next.trim()}, engine ${id}`);
             }
-            const checkbox = document.querySelector(`.engine-select[value="${id}"]`);
+            const checkbox = Array.from(document.querySelectorAll('.engine-select')).find(cb => cb.value === String(id));
             if (checkbox) checkbox.setAttribute('aria-label', `Select engine ${id} ${next.trim()}`);
             toast('Alias updated', 'success');
         } catch (error) { toast(`Alias was not saved: ${error.message}`, 'error'); }
