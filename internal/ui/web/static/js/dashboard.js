@@ -759,7 +759,7 @@ async function responseError(response) {
 }
 
 function engineAction(id, action) {
-    fetch(`/api/engine/${id}/${action}`, { method: 'POST' })
+    fetch(`/api/engine/${encodeURIComponent(id)}/${encodeURIComponent(action)}`, { method: 'POST' })
         .then(async resp => {
             if (resp.ok && !resp.redirected) {
                 const alias = document.getElementById(`alias-${id}`)?.innerText || `Engine ${id}`;
@@ -783,13 +783,13 @@ async function editAlias(id) {
     if (next !== null && next.trim() !== "" && next !== current) {
         const formData = new FormData(); formData.append('alias', next.trim());
         try {
-            const response = await fetch(`/api/engine/${id}/alias`, { method: 'POST', body: formData });
+            const response = await fetch(`/api/engine/${encodeURIComponent(id)}/alias`, { method: 'POST', body: formData });
             if (!response.ok || response.redirected) throw new Error(await responseError(response));
             if (el) {
                 el.innerText = next.trim();
                 el.setAttribute('aria-label', `Rename ${next.trim()}, engine ${id}`);
             }
-            const checkbox = document.querySelector(`.engine-select[value="${id}"]`);
+            const checkbox = Array.from(document.querySelectorAll('.engine-select')).find(cb => cb.value === String(id));
             if (checkbox) checkbox.setAttribute('aria-label', `Select engine ${id} ${next.trim()}`);
             toast('Alias updated', 'success');
         } catch (error) { toast(`Alias was not saved: ${error.message}`, 'error'); }
@@ -1022,7 +1022,7 @@ async function confirmSyncFromPreview() {
     if (btn) btn.disabled = true;
 
     try {
-        const resp = await fetch(`/api/engine/${currentPreviewId}/approve-list`, {
+        const resp = await fetch(`/api/engine/${encodeURIComponent(currentPreviewId)}/approve-list`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ files: selected })
@@ -1118,7 +1118,7 @@ function addHistoryItem(data) {
     if (!list) return;
     const li = document.createElement('li');
     li.className = 'activity-item';
-    const actionClass = data.action.toLowerCase().trim().replace(/\s+/g, '-');
+    const actionClass = String(data.action).toLowerCase().trim().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
     li.innerHTML = `<span class="action-badge badge-${actionClass}">${escapeHtml(data.action)}</span>
         <div class="activity-description">${escapeHtml(data.path)}
             <span style="color: var(--text-muted); font-size: 13px;">(${escapeHtml(data.size || '0 B')})</span>

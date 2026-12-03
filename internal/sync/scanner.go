@@ -42,6 +42,12 @@ func (s *Scanner) ScanLocal(root string) (*Manifest, error) {
 	if strings.Contains(root, "::") || strings.HasPrefix(root, "rsync://") {
 		return s.ScanRemote(root)
 	}
+	return s.ScanDir(root)
+}
+
+// ScanDir scans a local directory only. Use it for request-supplied paths so
+// they can never reach ScanRemote (which sends the engine API key).
+func (s *Scanner) ScanDir(root string) (*Manifest, error) {
 	manifest := NewManifest(root)
 	log.Printf("[Scanner] Starting parallel scan of %s", root)
 

@@ -90,3 +90,42 @@ func TestEngineAuthRequiresSharedKey(t *testing.T) {
 		t.Fatalf("valid key returned %d", code)
 	}
 }
+
+func TestDeleteStaysInsideShareThroughSymlinks(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	token := strings.Repeat("b", 64)
+	if err := os.WriteFile(filepath.Join(root, storage.MarkerName), []byte(token), 0600); err != nil {
+		t.Fatal(err)
+	}
+	victim := filepath.Join(outside, "keep.txt")
+	if err := os.WriteFile(victim, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "escape")); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	receiver := storage.NewReceiver(root, filepath.Join(t.TempDir(), "tokens.json"))
+	if err := receiver.Verify(context.Background(), "", token); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{Storage: receiver}
+	response := httptest.NewRecorder()
+	a.DeleteHandler(response, httptest.NewRequest(http.MethodDelete, "/api/delete?path=escape/keep.txt", nil))
+	if response.Code == http.StatusOK {
+		t.Fatal("delete through symlink reported success")
+	}
+	if _, err := os.Stat(victim); err != nil {
+		t.Fatal("file outside the share was deleted")
+	}
+}
+
+func TestStatRejectsTraversal(t *testing.T) {
+	t.Setenv("RSYNC_MODULE_PATH", t.TempDir())
+	for _, path := range []string{"../etc/passwd", "a/../../x"} {
+		response := httptest.NewRecorder()
+		(&App{}).StatHandler(response, httptest.NewRequest(http.MethodGet, "/api/stat?path="+url.QueryEscape(path), nil))
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("stat %s returned %d", path, response.Code)
+		}
+	}
+}

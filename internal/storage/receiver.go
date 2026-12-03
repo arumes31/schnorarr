@@ -46,14 +46,15 @@ func within(root, path string) bool {
 }
 
 func (r *Receiver) Resolve(path string) (string, error) {
-	if filepath.IsAbs(path) || strings.HasPrefix(path, "/") || strings.Contains(path, "\\") {
+	if path == "" {
+		path = "." // the share root itself
+	}
+	local := filepath.FromSlash(path)
+	// IsLocal rejects absolute paths, ".." escapes and (on Windows) reserved names.
+	if strings.Contains(path, "\\") || !filepath.IsLocal(local) || Reserved(local) {
 		return "", fmt.Errorf("invalid receiver folder")
 	}
-	full := filepath.Join(r.Root, filepath.FromSlash(path))
-	if !within(r.Root, full) || Reserved(full) {
-		return "", fmt.Errorf("invalid receiver folder")
-	}
-	return full, nil
+	return filepath.Join(r.Root, local), nil
 }
 
 func (r *Receiver) bindings() (map[string]string, error) {
