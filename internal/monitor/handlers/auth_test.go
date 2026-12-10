@@ -221,7 +221,7 @@ func TestHandlers_LogoutRevokesSession(t *testing.T) {
 	h := New(nil, nil, nil, nil, nil, nil, nil)
 	h.sessions["tok"] = Session{User: "admin", Expires: time.Now().Add(time.Hour)}
 	h.sessions["old"] = Session{User: "admin", Expires: time.Now().Add(-time.Hour)}
-	req := httptest.NewRequest("GET", "/logout", nil)
+	req := httptest.NewRequest("POST", "/logout", nil)
 	req.AddCookie(&http.Cookie{Name: "schnorarr_session", Value: "tok"})
 	h.Logout(httptest.NewRecorder(), req)
 	if _, ok := h.sessions["tok"]; ok {
@@ -294,5 +294,57 @@ func TestCSVCell(t *testing.T) {
 		if got := csvCell(in); got != want {
 			t.Errorf("csvCell(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestLogoutRejectsGET(t *testing.T) {
+	t.Setenv("ADMIN_PASS", "long-enough-password")
+	h := New(nil, nil, nil, nil, nil, nil, nil)
+	h.sessions["tok"] = Session{User: "admin", Expires: time.Now().Add(time.Hour)}
+	req := httptest.NewRequest("GET", "/logout", nil)
+	req.AddCookie(&http.Cookie{Name: "schnorarr_session", Value: "tok"})
+	w := httptest.NewRecorder()
+	h.Logout(w, req)
+	if _, ok := h.sessions["tok"]; !ok || w.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET /logout must not end the session, got %d", w.Code)
+	}
+}
+
+func TestLimitFailuresBlocksAfterRepeatedBadKeys(t *testing.T) {
+	good := false
+	handler := LimitFailures(func(*http.Request) bool { return good }, func(w http.ResponseWriter, r *http.Request) {})
+	call := func() int {
+		req := httptest.NewRequest("GET", "/api/stat", nil)
+		req.RemoteAddr = "198.51.100.7:1234"
+		w := httptest.NewRecorder()
+		handler(w, req)
+		return w.Code
+	}
+	for i := 0; i < loginMaxFailures; i++ {
+		if code := call(); code != http.StatusUnauthorized {
+			t.Fatalf("attempt %d: got %d", i, code)
+		}
+	}
+	good = true
+	if code := call(); code != http.StatusTooManyRequests {
+		t.Fatalf("expected lockout, got %d", code)
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	handler := SecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Header.Set("X-Forwarded-Proto", "https")
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	for _, name := range []string{"Content-Security-Policy", "X-Frame-Options", "X-Content-Type-Options", "Referrer-Policy", "Strict-Transport-Security", "Cache-Control"} {
+		if w.Header().Get(name) == "" {
+			t.Errorf("missing %s", name)
+		}
+	}
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest("GET", "/static/css/dashboard.css", nil))
+	if w.Header().Get("Strict-Transport-Security") != "" || w.Header().Get("Cache-Control") != "" {
+		t.Error("plain-http static response must not get HSTS or no-store")
 	}
 }

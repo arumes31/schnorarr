@@ -1,12 +1,14 @@
 <div align="center">
 
-<img src="assets/readme/hero.svg" width="100%" alt="Schnorarr: a sender folder syncs to a receiver folder over rsync, with a storage-token check before each copy, protected archives and dry-run previews">
+<img src="assets/readme/hero.svg?v=2" width="100%" alt="Schnorarr: a sender folder syncs to a receiver folder over rsync, with a storage-token check before each copy, protected archives and dry-run previews">
 
+[![Go CI](https://github.com/arumes31/schnorarr/actions/workflows/ci.yml/badge.svg)](https://github.com/arumes31/schnorarr/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/arumes31/schnorarr/actions/workflows/codeql.yml/badge.svg)](https://github.com/arumes31/schnorarr/actions/workflows/codeql.yml)
 [![Go Report Card](https://goreportcard.com/badge/github.com/arumes31/schnorarr)](https://goreportcard.com/report/github.com/arumes31/schnorarr)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Docker Image](https://github.com/arumes31/schnorarr/actions/workflows/docker.yml/badge.svg)](https://github.com/arumes31/schnorarr/pkgs/container/schnorarr)
 
-**[Quick start](#-quick-start)** · **[How it works](#-how-it-works)** · **[Configuration](#-configuration)** · **[API](#-api-reference)** · **[Troubleshooting](#-troubleshooting)**
+**[Getting started](#-getting-started)** · **[Architecture](#-project-architecture)** · **[Configuration](#-configuration)** · **[Security](#-security)** · **[API](#-api-reference)** · **[Development](#-development-workflow)**
 
 </div>
 
@@ -15,7 +17,7 @@ folders, works out what changed and pushes it with rsync to a **receiver**. A li
 dashboard shows every transfer, and the sync rules are built so a missing mount or a
 deleted folder never wipes out your remote library.
 
-## ✨ Why Schnorarr
+## ✨ Key features
 
 - **Safe by default.** Top-level folders that exist only on the receiver are kept as
   archives, and directories are never deleted, only files.
@@ -29,7 +31,22 @@ deleted folder never wipes out your remote library.
 - **Alerts** to Discord or Telegram when a sync finishes or fails.
 - **Optional Tailscale** mesh VPN built in, so you don't need port forwarding.
 
-## 🧭 How it works
+## 🧰 Technology stack
+
+| Layer | Technology |
+| :--- | :--- |
+| Language | Go 1.27.4, one static binary (`CGO_ENABLED=0`) |
+| Storage | SQLite through `modernc.org/sqlite` 1.62 (pure Go), embedded SQL migrations |
+| Live updates | `gorilla/websocket` 1.5.4, `fsnotify` 1.10 for file watching |
+| Frontend | Server-rendered `html/template`, vanilla JS and CSS embedded in the binary. No CDN, no third-party scripts or fonts |
+| Transfer | rsync (daemon on the receiver, client on the sender) |
+| Image | Alpine 3.24, optional built-in Tailscale |
+| CI | golangci-lint, `go test`, govulncheck, CodeQL, gitleaks, dependency review |
+
+## 🧭 Project architecture
+
+One image runs in two modes. The sender owns all decisions; the receiver only answers
+authenticated questions and accepts rsync writes.
 
 ```mermaid
 graph LR
@@ -62,7 +79,7 @@ The final rsync path is `DEST_HOST::DEST_MODULE/SYNC_N_TARGET`:
 > [!TIP]
 > The image's rsync module is `video-sync`, rooted at `/data` on the receiver. Mount your storage there and keep `DEST_MODULE=video-sync`.
 
-## 🚀 Quick start
+## 🚀 Getting started
 
 Run one container on each side, with the same `RSYNC_PASSWORD` on both.
 
@@ -90,7 +107,7 @@ services:
       - BWLIMIT_MBPS=100
       - RSYNC_USER=syncuser
       - RSYNC_PASSWORD=change-me-to-a-long-random-secret # must match the receiver
-      - ADMIN_PASS=change-me # dashboard login (user: admin)
+      - ADMIN_PASS=change-me-to-a-long-passphrase # dashboard login (user: admin)
       - DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
       # - TAILSCALE_AUTHKEY=tskey-auth-xxxx
       # - TAILSCALE_UP_ARGS=--accept-routes
@@ -114,7 +131,7 @@ services:
       - MODE=receiver
       - RSYNC_USER=syncuser
       - RSYNC_PASSWORD=change-me-to-a-long-random-secret # must match the sender
-      - ADMIN_PASS=change-me
+      - ADMIN_PASS=change-me-to-a-long-passphrase
       # - RSYNC_HOSTS_ALLOW=100.64.0.0/10 # restrict rsync to the sender / tailnet
       # - TAILSCALE_AUTHKEY=tskey-auth-xxxx
       # - TAILSCALE_UP_ARGS=--accept-routes
@@ -144,6 +161,24 @@ go build -o schnorarr ./cmd/monitor
 ```
 
 </details>
+
+## 🗂️ Project structure
+
+```text
+cmd/monitor/            entry point (also `--check-storage` for the rsync hook)
+internal/app/           HTTP server wiring, receiver engine API, sender services
+internal/sync/          sync engine: scan, manifest diff, plan, rsync transfer, bandwidth
+internal/storage/       shared-token storage readiness checks
+internal/monitor/
+  handlers/             dashboard routes, login/session, security headers
+  database/             SQLite history, settings, traffic + migrations/
+  config/ scheduler/    saved settings, quiet hours
+  notification/         Discord and Telegram alerts
+  websocket/ health/ tailer/ poller/ watchdog/
+internal/ui/web/        embedded templates and static JS/CSS
+scripts/                container entrypoint, rsync wrapper and daemon config, UI tests
+.github/workflows/      CI, CodeQL, gitleaks, image build and release
+```
 
 ## 🔄 Sync rules
 
@@ -291,16 +326,36 @@ Scans use 8 parallel workers to keep CPU use low.
   authenticates the sender's manifest, stat and delete calls.
 - **Dashboard login** is on by default, including in the published image. Older
   images baked in `AUTH_ENABLED=false`; if you relied on that, set it explicitly,
-  ideally only on a loopback or VPN-bound port. Failed logins are rate-limited per IP.
+  ideally only on a loopback or VPN-bound port. Five failed logins block that IP for
+  up to 15 minutes; behind a reverse proxy all clients share the proxy's IP.
+  Sessions last 24 hours, live in memory (a restart logs everyone out) and are
+  revoked on logout. State-changing routes, logout included, are `POST`-only and
+  reject cross-origin requests.
   The session cookie is `Secure` only over HTTPS (directly or via a proxy sending
   `X-Forwarded-Proto: https`), so put the dashboard behind a TLS reverse proxy if it
   is reachable beyond your LAN.
+- **Engine API.** Five wrong keys block that IP for up to 15 minutes, including a
+  sender with a mistyped key. The rsync daemon has no such limit, so use a long
+  random `RSYNC_PASSWORD`.
+- **Browser hardening.** Every response carries a Content-Security-Policy
+  (same-origin scripts, styles and connections; no framing), `X-Frame-Options: DENY`,
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and, over HTTPS,
+  `Strict-Transport-Security`. Dashboard pages and API answers are sent `no-store`.
+  The policy still allows inline scripts and styles, which the templates use.
+- **No third parties.** The dashboard loads nothing from other hosts. The only
+  outbound calls are to your receiver and to Discord/Telegram if you configure them.
+- **Data kept.** Sync history (file paths, sizes, dashboard actions with the admin
+  user name) is pruned after 30 days. Secrets stay in `/config`: `config.json` and
+  the rsync secrets are owner-only (`0600`); nothing is encrypted at rest, so protect
+  the volume and its backups.
 - **rsync on port 873 is unencrypted.** Run it over Tailscale or a VPN and restrict
   it with `RSYNC_HOSTS_ALLOW`.
 - **Notifications** accept only `https://discord.com/api/webhooks/...` URLs and don't
   follow redirects.
 - **Capabilities.** `NET_ADMIN` and `/dev/net/tun` are only needed for Tailscale;
-  drop them if you don't use it.
+  drop them if you don't use it. The bundled compose files set `no-new-privileges`.
+- **Report a vulnerability** privately through
+  [GitHub security advisories](https://github.com/arumes31/schnorarr/security/advisories/new).
 - **Small footprint.** One static binary; rsync is the only external dependency.
 
 **Best practices:** mount sender sources `:ro` (Schnorarr never writes to them), keep
@@ -313,27 +368,32 @@ libraries over 100k files.
 
 | Endpoint | Method | Description |
 | :--- | :--- | :--- |
-| `/health` | `GET` | JSON status of sender and receiver |
-| `/history` | `GET` | Last 50 sync events |
+| `/health` | `GET` | Liveness (no login needed) |
+| `/login` / `/logout` | `POST` | Start / end a dashboard session |
+| `/history` | `GET` | Sync events, 50 per page (`?page=`, `?q=`) |
 | `/history/export` | `GET` | Full sync history as a download |
 | `/api/settings/bwlimit` | `POST` | Change the global bandwidth limit |
 | `/api/storage-ready` | `GET` | Check storage readiness and the shared token |
 | `/ws` | `GET` | WebSocket for live transfers, events and logs |
-| `/api/engines/bulk` | `POST` | `{"action": "pause"\|"resume"}` for all engines |
+| `/api/engines/bulk` | `POST` | `{"ids": [...], "action": "sync"\|"pause"\|"resume"}` |
 | `/api/engine/:id/sync` | `POST` | Start a manual sync |
 | `/api/engine/:id/pause` | `POST` | Pause an engine |
 | `/api/engine/:id/resume` | `POST` | Resume an engine |
+| `/api/engine/:id/approve` | `POST` | Approve pending deletions (`approve-list` takes `{"files": [...]}`) |
 | `/api/engine/:id/preview` | `GET` | Files that *would* sync (dry run) |
-| `/api/engine/:id/alias` | `POST` | Set a display name |
+| `/api/engine/:id/alias` | `POST` | Set a display name (max 64 bytes) |
 | `/api/engine/:id/shared-token` | `GET` | Shared token file instructions |
 
 ### Receiver (authenticated with `ENGINE_API_KEY` / `RSYNC_PASSWORD`)
 
 | Endpoint | Method | Description |
 | :--- | :--- | :--- |
-| `/api/manifest` | `POST` | Directory manifests and hashes for diffing |
-| `/api/stat` | `POST` | Metadata and existence of remote files |
-| `/api/delete` | `POST` | Remove deleted or pruned files |
+| `/api/manifest` | `GET` | Directory manifest for diffing |
+| `/api/stat` | `GET` | Size and existence of a remote file |
+| `/api/delete` | `POST` / `DELETE` | Remove deleted or pruned files |
+
+All dashboard routes need a session cookie unless `AUTH_ENABLED=false`. The receiver
+key goes in the `X-Schnorarr-Engine-Key` header.
 
 ## 🩺 Troubleshooting
 
@@ -344,14 +404,58 @@ libraries over 100k files.
 - **Permission denied:** check `RSYNC_UID` / `RSYNC_GID` on the receiver and that the
   container can write to the mounted volume.
 
-## 🧑‍💻 Development
+## 🧑‍💻 Development workflow
 
-Go 1.27.4+, SQLite, vanilla HTML/CSS/JS, Gorilla WebSockets. Tests:
+1. Branch from `main` (`fix/...`, `feat/...`, `docs/...`); `main` only takes pull requests.
+2. Commit with a conventional prefix, e.g. `fix(security): ...`, `docs: ...`, `ci: ...`.
+3. Run the checks below, or install them as a hook: `cp scripts/pre-push.sh .git/hooks/pre-push`.
+4. Open a pull request. CI runs golangci-lint, build, tests and govulncheck; CodeQL,
+   gitleaks and dependency review run alongside. Merge when everything is green.
+5. Pushes to `main` build the image on GHCR; a `v*.*.*` tag cuts a release. Dependabot
+   opens weekly updates for Go modules, Actions and the base image.
+
+## 📐 Coding standards
+
+- `gofmt` formatting and a clean `golangci-lint run`.
+- SQL always uses `?` placeholders; schema changes go in a new numbered file under
+  `internal/monitor/database/migrations/`.
+- HTML goes through `html/template`. In `dashboard.js`, pass anything dynamic through
+  `escapeHtml` before it reaches `innerHTML`.
+- Dashboard routes are wrapped in `h.auth`, and anything that changes state calls
+  `requirePOST`. Receiver routes go through `engineAuth`.
+- Paths from a request are checked with `filepath.IsLocal` or `Receiver.Resolve`, and
+  deletes go through `os.Root`.
+- Never log secrets: the rsync password, API keys, webhook URLs and bot tokens.
+- Assets ship inside the binary (`internal/ui/web`); don't add CDN links.
+
+## 🧪 Testing
+
+Unit tests sit next to the code as `*_test.go` (table-driven, `httptest` for handlers,
+`t.TempDir()` for the filesystem). The dashboard script has Node tests.
 
 ```sh
 go test ./...
 node --test scripts/ui.test.cjs
+RSYNC_PASSWORD=some-long-test-secret docker compose -f docker-compose.test.yml up --build   # sender + receiver end to end
 ```
+
+No Go toolchain locally? Run it in Docker:
+
+```sh
+docker run --rm -v "$PWD:/src" -w /src golang:1.27.4 go test ./...
+```
+
+## 🤝 Contributing
+
+Issues and pull requests are welcome. Keep changes small, add a test for new logic,
+and update this README when behaviour or configuration changes. Good files to copy
+the style from:
+
+- [`internal/monitor/handlers/auth.go`](internal/monitor/handlers/auth.go): a route
+  with auth, CSRF and rate limiting.
+- [`internal/app/handler_delete.go`](internal/app/handler_delete.go): safe handling
+  of a path that comes from the network.
+- [`internal/storage/receiver_test.go`](internal/storage/receiver_test.go): test layout.
 
 ## 📜 License
 

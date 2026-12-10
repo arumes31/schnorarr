@@ -21,6 +21,8 @@ services:
       - NET_ADMIN
     devices:
       - /dev/net/tun:/dev/net/tun
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
 
 volumes:

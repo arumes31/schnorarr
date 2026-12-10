@@ -68,6 +68,8 @@ func New(cfg *config.Config, healthState *health.State, wsHub *ws.Hub, db *sql.D
 		// Never fall back to a well-known password: generate one for this run.
 		AdminPass = generatePassword()
 		log.Printf("WARNING: ADMIN_PASS is unset or uses the old default; generated a temporary dashboard password for user %q: %s (set ADMIN_PASS to choose your own)", AdminUser, AdminPass)
+	} else if AuthEnabled && len(AdminPass) < 12 {
+		log.Printf("WARNING: ADMIN_PASS is shorter than 12 characters; use a longer random value")
 	}
 
 	return &Handlers{
