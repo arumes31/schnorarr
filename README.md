@@ -35,7 +35,7 @@ deleted folder never wipes out your remote library.
 
 | Layer | Technology |
 | :--- | :--- |
-| Language | Go 1.27.4, one static binary (`CGO_ENABLED=0`) |
+| Language | Go 1.27.5, one static binary (`CGO_ENABLED=0`) |
 | Storage | SQLite through `modernc.org/sqlite` 1.62 (pure Go), embedded SQL migrations |
 | Live updates | `gorilla/websocket` 1.5.4, `fsnotify` 1.10 for file watching |
 | Frontend | Server-rendered `html/template`, vanilla JS and CSS embedded in the binary. No CDN, no third-party scripts or fonts |
@@ -442,7 +442,7 @@ RSYNC_PASSWORD=some-long-test-secret docker compose -f docker-compose.test.yml u
 No Go toolchain locally? Run it in Docker:
 
 ```sh
-docker run --rm -v "$PWD:/src" -w /src golang:1.27.4 go test ./...
+docker run --rm -v "$PWD:/src" -w /src golang:1.27.5 go test ./...
 ```
 
 ## 🤝 Contributing
