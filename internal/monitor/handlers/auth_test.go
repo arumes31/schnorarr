@@ -342,6 +342,10 @@ func TestSecurityHeaders(t *testing.T) {
 			t.Errorf("missing %s", name)
 		}
 	}
+	// no-referrer would turn form posts into "Origin: null" and fail the CSRF check over http.
+	if got := w.Header().Get("Referrer-Policy"); got != "same-origin" {
+		t.Errorf("Referrer-Policy = %q", got)
+	}
 	w = httptest.NewRecorder()
 	handler.ServeHTTP(w, httptest.NewRequest("GET", "/static/css/dashboard.css", nil))
 	if w.Header().Get("Strict-Transport-Security") != "" || w.Header().Get("Cache-Control") != "" {
