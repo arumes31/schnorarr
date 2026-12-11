@@ -139,22 +139,21 @@ func (a *App) Start(port string) error {
 	log.Printf("Monitor starting on port %s", port)
 	srv := &http.Server{
 		Addr:              ":" + port,
-		Handler:           mux,
+		Handler:           handlers.SecurityHeaders(mux),
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second, // no WriteTimeout: manifest scans and previews can run long
 		IdleTimeout:       120 * time.Second,
 	}
 	return srv.ListenAndServe()
 }
 
-// engineAuth rejects engine API requests without the shared engine API key.
+// engineAuth rejects engine API requests without the shared engine API key
+// and blocks an IP after repeated wrong keys.
 func engineAuth(next http.HandlerFunc) http.HandlerFunc {
+	next = handlers.LimitFailures(syncpkg.ValidEngineAPIKey, next)
 	return func(w http.ResponseWriter, r *http.Request) {
 		if syncpkg.EngineAPIKey() == "" {
 			http.Error(w, "engine API key is not configured (set ENGINE_API_KEY or RSYNC_PASSWORD)", http.StatusServiceUnavailable)
-			return
-		}
-		if !syncpkg.ValidEngineAPIKey(r) {
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
 		next(w, r)

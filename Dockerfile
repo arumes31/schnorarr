@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Build Stage
-FROM golang:1.27.4-alpine3.24@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS builder
+FROM golang:1.27.5-alpine3.24@sha256:b06f2e2c1335c73a9a528db388690cf5190e2d93d1352bfe962ddd2cfc21b968 AS builder
 WORKDIR /app
 
 # Copy dependency files first for better layer caching

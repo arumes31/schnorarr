@@ -151,7 +151,8 @@ func (h *Handlers) Index(w http.ResponseWriter, r *http.Request) {
 		funcMap := template.FuncMap{"lower": strings.ToLower}
 		t, err := template.New("index.html").Funcs(funcMap).ParseFS(ui.TemplateFS, "web/templates/index.html")
 		if err != nil {
-			http.Error(w, "Template Error: "+err.Error(), 500)
+			log.Printf("Template Error: %v", err)
+			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
 		if err := t.Execute(w, data); err != nil {
@@ -182,7 +183,8 @@ func (h *Handlers) History(w http.ResponseWriter, r *http.Request) {
 		funcMap := template.FuncMap{"lower": strings.ToLower, "add": func(a, b int) int { return a + b }, "sub": func(a, b int) int { return a - b }}
 		t, err := template.New("history.html").Funcs(funcMap).ParseFS(ui.TemplateFS, "web/templates/history.html")
 		if err != nil {
-			http.Error(w, "Template Error: "+err.Error(), 500)
+			log.Printf("Template Error: %v", err)
+			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
 		if err := t.Execute(w, data); err != nil {
