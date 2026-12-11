@@ -346,8 +346,9 @@ Scans use 8 parallel workers to keep CPU use low.
   outbound calls are to your receiver and to Discord/Telegram if you configure them.
 - **Data kept.** Sync history (file paths, sizes, dashboard actions with the admin
   user name) is pruned after 30 days. Secrets stay in `/config`: `config.json` and
-  the rsync secrets are owner-only (`0600`); nothing is encrypted at rest, so protect
-  the volume and its backups.
+  the rsync secrets are owner-only (`0600`). The shared-token files sit in your
+  source and destination folders, outside `/config`. Nothing is encrypted at rest, so
+  protect the config volume, the token files and their backups.
 - **rsync on port 873 is unencrypted.** Run it over Tailscale or a VPN and restrict
   it with `RSYNC_HOSTS_ALLOW`.
 - **Notifications** accept only `https://discord.com/api/webhooks/...` URLs and don't
@@ -408,7 +409,8 @@ key goes in the `X-Schnorarr-Engine-Key` header.
 
 1. Branch from `main` (`fix/...`, `feat/...`, `docs/...`); `main` only takes pull requests.
 2. Commit with a conventional prefix, e.g. `fix(security): ...`, `docs: ...`, `ci: ...`.
-3. Run the checks below, or install them as a hook: `cp scripts/pre-push.sh .git/hooks/pre-push`.
+3. Run the checks below. `cp scripts/pre-push.sh .git/hooks/pre-push` runs the Go
+   lint and tests on every push; the Node UI tests still need a manual run.
 4. Open a pull request. CI runs golangci-lint, build, tests and govulncheck; CodeQL,
    gitleaks and dependency review run alongside. Merge when everything is green.
 5. Pushes to `main` build the image on GHCR; a `v*.*.*` tag cuts a release. Dependabot
