@@ -52,7 +52,8 @@ func (h *Handlers) LoginPage(w http.ResponseWriter, r *http.Request) {
 	data := struct{ Error string }{Error: ""}
 	t, err := template.ParseFS(ui.TemplateFS, "web/templates/login.html")
 	if err != nil {
-		http.Error(w, "Template Error: "+err.Error(), http.StatusInternalServerError)
+		log.Printf("Login template error: %v", err)
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
 	if err := t.Execute(w, data); err != nil {
@@ -127,7 +128,8 @@ func (h *Handlers) renderLogin(w http.ResponseWriter, status int, msg string) {
 	data := struct{ Error string }{Error: msg}
 	t, err := template.ParseFS(ui.TemplateFS, "web/templates/login.html")
 	if err != nil {
-		http.Error(w, "Template Error: "+err.Error(), http.StatusInternalServerError)
+		log.Printf("Login template error: %v", err)
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
 	w.WriteHeader(status)
@@ -138,6 +140,14 @@ func (h *Handlers) renderLogin(w http.ResponseWriter, status int, msg string) {
 
 // Logout handler
 func (h *Handlers) Logout(w http.ResponseWriter, r *http.Request) {
+	// POST + same-origin only, so another site cannot log the operator out.
+	if !requirePOST(w, r) {
+		return
+	}
+	if csrfProtection.Check(r) != nil {
+		http.Error(w, "Cross-origin request rejected", http.StatusForbidden)
+		return
+	}
 	// Revoke the session server-side, not just in the browser.
 	if cookie, err := r.Cookie("schnorarr_session"); err == nil {
 		h.sessionMu.Lock()
@@ -248,6 +258,57 @@ func sameOrigin(r *http.Request) bool {
 		return false
 	}
 	return strings.EqualFold(u.Host, r.Host)
+}
+
+// LimitFailures guards next with a credential check and the same per-IP
+// failure limit as the login form, so a short shared key cannot be brute-forced.
+func LimitFailures(valid func(*http.Request) bool, next http.HandlerFunc) http.HandlerFunc {
+	var limiter loginLimiter // one per guarded route
+	return func(w http.ResponseWriter, r *http.Request) {
+		ip := clientIP(r)
+		if limiter.blocked(ip) {
+			http.Error(w, "Too many failed attempts, try again later", http.StatusTooManyRequests)
+			return
+		}
+		if !valid(r) {
+			limiter.fail(ip)
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next(w, r)
+	}
+}
+
+// maxBodyBytes caps request bodies; the largest legitimate one is an approve-list of file paths.
+const maxBodyBytes = 16 << 20
+
+// contentSecurityPolicy keeps scripts, styles and connections on this origin.
+// shortcut: 'unsafe-inline' stays because the templates use inline handlers and styles;
+// drop it once they move to dashboard.js/CSS.
+const contentSecurityPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+	"img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
+// SecurityHeaders sets browser hardening headers on every response and caps request bodies.
+func SecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hdr := w.Header()
+		hdr.Set("Content-Security-Policy", contentSecurityPolicy)
+		hdr.Set("X-Frame-Options", "DENY")
+		hdr.Set("X-Content-Type-Options", "nosniff")
+		// Not no-referrer: that makes browsers send "Origin: null" on form posts,
+		// which the cross-origin check rejects on plain-http installs.
+		hdr.Set("Referrer-Policy", "same-origin")
+		hdr.Set("Cross-Origin-Opener-Policy", "same-origin")
+		if isHTTPS(r) {
+			hdr.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		if !strings.HasPrefix(r.URL.Path, "/static/") {
+			// Dashboard pages and API answers must not be kept by browser or proxy caches.
+			hdr.Set("Cache-Control", "no-store")
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+		next.ServeHTTP(w, r)
+	})
 }
 
 // requirePOST rejects state-changing requests that are not POST.

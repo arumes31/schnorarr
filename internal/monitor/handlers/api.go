@@ -130,6 +130,10 @@ func (h *Handlers) BulkAction(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Invalid body", 400)
 			return
 		}
+		if req.Action != "sync" && req.Action != "pause" && req.Action != "resume" {
+			http.Error(w, "Invalid action", http.StatusBadRequest)
+			return
+		}
 		for _, id := range req.IDs {
 			var engine *sync.Engine
 			for _, e := range h.engineProvider() {
@@ -196,6 +200,12 @@ func (h *Handlers) EngineAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		id, action := parts[2], parts[3]
+		switch action {
+		case "pause", "resume", "sync", "approve", "approve-list":
+		default:
+			http.Error(w, "Invalid action", http.StatusBadRequest)
+			return
+		}
 		var engine *sync.Engine
 		for _, e := range h.engineProvider() {
 			if e.GetConfig().ID == id {
@@ -241,9 +251,9 @@ func (h *Handlers) EngineAlias(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/engine/"), "/alias")
-		alias := r.FormValue("alias")
-		if alias == "" {
-			http.Error(w, "Alias required", 400)
+		alias := strings.TrimSpace(r.FormValue("alias"))
+		if alias == "" || len(alias) > 64 {
+			http.Error(w, "Alias required (max 64 bytes)", 400)
 			return
 		}
 		var engine *sync.Engine
@@ -291,6 +301,10 @@ func (h *Handlers) UpdateAutoApprove(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		val := r.FormValue("auto_approve")
+		if val != "on" && val != "off" {
+			http.Error(w, "Invalid", http.StatusBadRequest)
+			return
+		}
 		_ = database.SaveSetting("auto_approve", val)
 		for _, e := range h.engineProvider() {
 			e.SetAutoApproveDeletions(val == "on")
