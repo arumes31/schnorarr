@@ -334,12 +334,12 @@ Scans use 8 parallel workers to keep CPU use low.
   The session cookie is `Secure` only over HTTPS (directly or via a proxy sending
   `X-Forwarded-Proto: https`), so put the dashboard behind a TLS reverse proxy if it
   is reachable beyond your LAN.
-- **Engine API.** Five wrong keys block that IP for up to 15 minutes, including a
+- **Engine API.** Five wrong keys on an endpoint block that IP for up to 15 minutes, including a
   sender with a mistyped key. The rsync daemon has no such limit, so use a long
   random `RSYNC_PASSWORD`.
 - **Browser hardening.** Every response carries a Content-Security-Policy
   (same-origin scripts, styles and connections; no framing), `X-Frame-Options: DENY`,
-  `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and, over HTTPS,
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and, over HTTPS,
   `Strict-Transport-Security`. Dashboard pages and API answers are sent `no-store`.
   The policy still allows inline scripts and styles, which the templates use.
 - **No third parties.** The dashboard loads nothing from other hosts. The only

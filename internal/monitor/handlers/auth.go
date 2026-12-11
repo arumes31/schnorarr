@@ -260,20 +260,18 @@ func sameOrigin(r *http.Request) bool {
 	return strings.EqualFold(u.Host, r.Host)
 }
 
-// engineKeyLimiter counts bad engine API keys per IP across all engine routes.
-var engineKeyLimiter loginLimiter
-
 // LimitFailures guards next with a credential check and the same per-IP
 // failure limit as the login form, so a short shared key cannot be brute-forced.
 func LimitFailures(valid func(*http.Request) bool, next http.HandlerFunc) http.HandlerFunc {
+	var limiter loginLimiter // one per guarded route
 	return func(w http.ResponseWriter, r *http.Request) {
 		ip := clientIP(r)
-		if engineKeyLimiter.blocked(ip) {
+		if limiter.blocked(ip) {
 			http.Error(w, "Too many failed attempts, try again later", http.StatusTooManyRequests)
 			return
 		}
 		if !valid(r) {
-			engineKeyLimiter.fail(ip)
+			limiter.fail(ip)
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -297,7 +295,9 @@ func SecurityHeaders(next http.Handler) http.Handler {
 		hdr.Set("Content-Security-Policy", contentSecurityPolicy)
 		hdr.Set("X-Frame-Options", "DENY")
 		hdr.Set("X-Content-Type-Options", "nosniff")
-		hdr.Set("Referrer-Policy", "no-referrer")
+		// Not no-referrer: that makes browsers send "Origin: null" on form posts,
+		// which the cross-origin check rejects on plain-http installs.
+		hdr.Set("Referrer-Policy", "same-origin")
 		hdr.Set("Cross-Origin-Opener-Policy", "same-origin")
 		if isHTTPS(r) {
 			hdr.Set("Strict-Transport-Security", "max-age=31536000")
