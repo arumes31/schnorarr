@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="assets/readme/hero.svg?v=2" width="100%" alt="Schnorarr: a sender folder syncs to a receiver folder over rsync, with a storage-token check before each copy, protected archives and dry-run previews">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
+  <img src=".github/assets/banner-light.svg" width="100%" alt="Schnorarr: Sync media libraries and preview changes before sending.">
+</picture>
 
 [![Go CI](https://github.com/arumes31/schnorarr/actions/workflows/ci.yml/badge.svg)](https://github.com/arumes31/schnorarr/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/arumes31/schnorarr/actions/workflows/codeql.yml/badge.svg)](https://github.com/arumes31/schnorarr/actions/workflows/codeql.yml)
@@ -19,6 +22,11 @@ deleted folder never wipes out your remote library.
 
 ## ✨ Key features
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/features-dark.svg">
+  <img src=".github/assets/features-light.svg" width="100%" alt="Schnorarr: Sender, Receiver, Dry run, Mount checks, Sync rules, Transfer status">
+</picture>
+
 - **Safe by default.** Top-level folders that exist only on the receiver are kept as
   archives, and directories are never deleted, only files.
 - **Storage checks.** A shared token file must be present in both folders before
@@ -31,6 +39,13 @@ deleted folder never wipes out your remote library.
 - **Alerts** to Discord or Telegram when a sync finishes or fails.
 - **Optional Tailscale** mesh VPN built in, so you don't need port forwarding.
 
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/how-it-works-dark.svg">
+  <img src=".github/assets/how-it-works-light.svg" width="100%" alt="Schnorarr: Check storage, Compare files, Transfer by rsync">
+</picture>
 
 ## 🚀 Getting started
 
