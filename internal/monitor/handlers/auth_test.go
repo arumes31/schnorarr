@@ -1,14 +1,19 @@
 package handlers
 
 import (
+	"bytes"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	"schnorarr/internal/monitor/config"
 	"schnorarr/internal/sync"
 )
 
@@ -195,6 +200,42 @@ func TestHandlers_AuthDefaults(t *testing.T) {
 	New(nil, nil, nil, nil, nil, nil, nil)
 	if AuthEnabled {
 		t.Error("AUTH_ENABLED=false must disable auth")
+	}
+}
+
+func TestGeneratedDashboardPasswordIsNotLogged(t *testing.T) {
+	t.Setenv("AUTH_ENABLED", "true")
+	t.Setenv("ADMIN_USER", "admin")
+	t.Setenv("ADMIN_PASS", "")
+	dir := t.TempDir()
+	oldConfig := config.ConfigPath
+	config.ConfigPath = filepath.Join(dir, "config.json")
+	t.Cleanup(func() { config.ConfigPath = oldConfig })
+	var captured bytes.Buffer
+	oldLog := log.Writer()
+	log.SetOutput(&captured)
+	t.Cleanup(func() { log.SetOutput(oldLog) })
+
+	h := New(nil, nil, nil, nil, nil, nil, nil)
+	path := filepath.Join(dir, dashboardPasswordFile)
+	password, err := os.ReadFile(path)
+	if err != nil || strings.TrimSpace(string(password)) != AdminPass || AdminPass == "" {
+		t.Fatalf("generated dashboard password is not available in the setup file: %v", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
+		t.Fatalf("password file mode = %o, want 0600", info.Mode().Perm())
+	}
+	if strings.Contains(captured.String(), AdminPass) || !strings.Contains(captured.String(), dashboardPasswordFile) {
+		t.Fatal("startup log must name the file without including the dashboard password")
+	}
+	w := httptest.NewRecorder()
+	h.Login(w, loginRequest("admin", strings.TrimSpace(string(password))))
+	if w.Code != http.StatusSeeOther || len(w.Result().Cookies()) == 0 {
+		t.Fatalf("expected the generated setup password to work, status %d", w.Code)
 	}
 }
 

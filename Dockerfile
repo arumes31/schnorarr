@@ -66,7 +66,7 @@ ENV RSYNC_PASSWORD=""
 ENV BWLIMIT_MBPS=""
 # Dashboard auth stays on unless the operator explicitly sets AUTH_ENABLED=false.
 # ADMIN_PASS is intentionally not baked in: when unset, a temporary password is
-# generated and printed in the container log.
+# generated and written to an owner-only file in /config, not logged.
 ENV ADMIN_USER="admin"
 
 ENTRYPOINT ["/scripts/entrypoint.sh"]
