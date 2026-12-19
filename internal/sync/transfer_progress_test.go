@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 )
 
@@ -140,50 +141,31 @@ func TestGetRemoteFileSize(t *testing.T) {
 			}))
 			defer server.Close()
 
-			// For testing, we need to use a helper that doesn't add :8080
-			// Extract host:port from test server URL (remove http://)
-			serverAddr := server.URL[7:]
-
-			// Call getRemoteFileSizeTest helper that accepts full address
-			size := getRemoteFileSizeTest(serverAddr, tt.path)
+			host := configureLocalReceiver(t, server.URL)
+			size := getRemoteFileSize(host, tt.path)
 			if size != tt.expectedSize {
-				t.Errorf("getRemoteFileSize(%q, %q) = %d, want %d", serverAddr, tt.path, size, tt.expectedSize)
+				t.Errorf("getRemoteFileSize(%q, %q) = %d, want %d", host, tt.path, size, tt.expectedSize)
 			}
 		})
 	}
 }
 
-// getRemoteFileSizeTest is a test helper that doesn't append :8080
-func getRemoteFileSizeTest(hostWithPort, path string) int64 {
-	apiURL := "http://" + hostWithPort + "/api/stat?path=" + path
-
-	resp, err := http.Get(apiURL)
+func configureLocalReceiver(t *testing.T, address string) string {
+	t.Helper()
+	u, err := url.Parse(address)
 	if err != nil {
-		return 0
+		t.Fatal(err)
 	}
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-
-	if resp.StatusCode != http.StatusOK {
-		return 0
-	}
-
-	var statResp struct {
-		Size   int64 `json:"size"`
-		Exists bool  `json:"exists"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&statResp); err != nil {
-		return 0
-	}
-
-	return statResp.Size
+	t.Setenv("ENGINE_API_HTTP_OVER_TUNNEL", "true")
+	t.Setenv("ENGINE_API_PORT", u.Port())
+	return u.Hostname()
 }
 
 func TestGetRemoteFileSize_NetworkError(t *testing.T) {
-	// Test with invalid host to simulate network error
-	size := getRemoteFileSize("invalid-host-that-does-not-exist.local", "test.txt")
+	server := httptest.NewServer(http.NotFoundHandler())
+	host := configureLocalReceiver(t, server.URL)
+	server.Close()
+	size := getRemoteFileSize(host, "test.txt")
 	if size != 0 {
 		t.Errorf("getRemoteFileSize with invalid host should return 0, got %d", size)
 	}
@@ -197,7 +179,7 @@ func TestGetRemoteFileSize_MalformedJSON(t *testing.T) {
 	}))
 	defer server.Close()
 
-	host := server.URL[7:]
+	host := configureLocalReceiver(t, server.URL)
 	size := getRemoteFileSize(host, "test.txt")
 	if size != 0 {
 		t.Errorf("getRemoteFileSize with malformed JSON should return 0, got %d", size)

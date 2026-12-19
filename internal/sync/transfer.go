@@ -11,10 +11,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"schnorarr/internal/receiverhttp"
 	"schnorarr/internal/sync/pool"
 )
 
@@ -349,20 +351,17 @@ func (t *Transferer) copyRemote(src, dst string) error {
 
 // getRemoteFileSizeWithContext queries the receiver's /api/stat endpoint with support for cancellation
 func getRemoteFileSizeWithContext(ctx context.Context, host, path string) int64 {
-	apiURL := fmt.Sprintf("http://%s:8080/api/stat?path=%s", host, url.QueryEscape(path))
-
-	req, err := http.NewRequestWithContext(ctx, "GET", apiURL, nil)
+	apiURL, err := receiverhttp.Endpoint(host, "/api/stat", url.Values{"path": {path}})
+	if err != nil {
+		return 0
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 	if err != nil {
 		return 0
 	}
 	setEngineAPIKey(req)
 
-	client := &http.Client{
-		Timeout:       5 * time.Second,
-		CheckRedirect: RefuseRedirect,
-	}
-
-	resp, err := client.Do(req)
+	resp, err := receiverhttp.Client(5 * time.Second).Do(req)
 
 	if err != nil {
 		return 0
@@ -451,47 +450,7 @@ func ParseRemoteDestination(dst string) (host, remotePath string) {
 
 // getRemoteFileSize queries the receiver's /api/stat endpoint for file size
 func getRemoteFileSize(host, path string) int64 {
-	apiURL := fmt.Sprintf("http://%s:8080/api/stat?path=%s", host, url.QueryEscape(path))
-	log.Printf("[Transferer] DEBUG: Querying stat API: %s", apiURL)
-
-	client := &http.Client{
-		Timeout:       5 * time.Second,
-		CheckRedirect: RefuseRedirect,
-	}
-
-	req, err := http.NewRequest(http.MethodGet, apiURL, nil)
-	if err != nil {
-		return 0
-	}
-	setEngineAPIKey(req)
-	resp, err := client.Do(req)
-	if err != nil {
-		log.Printf("[Transferer] DEBUG: API request failed: %v", err)
-		return 0
-	}
-	defer func() {
-		if closeErr := resp.Body.Close(); closeErr != nil {
-			log.Printf("[Transferer] Failed to close response body: %v", closeErr)
-		}
-	}()
-
-	if resp.StatusCode != http.StatusOK {
-		log.Printf("[Transferer] DEBUG: API returned status %d", resp.StatusCode)
-		return 0
-	}
-
-	var statResp struct {
-		Size   int64 `json:"size"`
-		Exists bool  `json:"exists"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&statResp); err != nil {
-		log.Printf("[Transferer] DEBUG: Failed to decode response: %v", err)
-		return 0
-	}
-
-	log.Printf("[Transferer] DEBUG: API response - exists: %v, size: %d", statResp.Exists, statResp.Size)
-	return statResp.Size
+	return getRemoteFileSizeWithContext(context.Background(), host, path)
 }
 
 func (t *Transferer) copyParallel(filename string, srcFile, dstFile *os.File, totalSize int64) (int64, error) {
@@ -711,8 +670,10 @@ func (t *Transferer) deleteRemote(uri string, isDir bool) error {
 		return fmt.Errorf("remote delete failed: could not determine remote path from URI %q", uri)
 	}
 
-	apiURL := fmt.Sprintf("http://%s:8080/api/delete?path=%s&dir=%v",
-		destHost, url.QueryEscape(remotePath), isDir)
+	apiURL, err := receiverhttp.Endpoint(destHost, "/api/delete", url.Values{"path": {remotePath}, "dir": {strconv.FormatBool(isDir)}})
+	if err != nil {
+		return err
+	}
 
 	log.Printf("[Transferer] Requesting remote delete: %s", apiURL)
 
