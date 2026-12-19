@@ -39,7 +39,11 @@ func Endpoint(host, path string, query url.Values) (string, error) {
 	}
 	if net.ParseIP(host) == nil {
 		if host == "" || strings.ContainsFunc(host, func(r rune) bool {
-			return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '.' || r == '_')
+			switch {
+			case 'a' <= r && r <= 'z', 'A' <= r && r <= 'Z', '0' <= r && r <= '9':
+				return false
+			}
+			return r != '-' && r != '.' && r != '_'
 		}) {
 			return "", fmt.Errorf("invalid receiver hostname; set ENGINE_API_PORT separately")
 		}
