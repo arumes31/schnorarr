@@ -35,7 +35,7 @@ RUN apk add --no-cache \
     ca-certificates \
     iptables \
     ip6tables \
-    shadow \
+    'shadow>=4.20.5-r0' \
     coreutils
 
 # Create data and config directories
