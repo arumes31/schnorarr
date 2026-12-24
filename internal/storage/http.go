@@ -7,13 +7,13 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"schnorarr/internal/receiverhttp"
 )
 
 // remoteClient refuses redirects so the shared-token header is never forwarded
 // to another host; the readiness endpoint never redirects.
-var remoteClient = &http.Client{
-	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-}
+var remoteClient = receiverhttp.Client(0)
 
 // CheckRemote requires a fresh readiness response, not liveness from /health.
 // Older receivers without the readiness endpoint fail closed.

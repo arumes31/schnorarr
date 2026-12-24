@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -17,6 +16,7 @@ import (
 	"schnorarr/internal/monitor/health"
 	"schnorarr/internal/monitor/notification"
 	"schnorarr/internal/monitor/websocket"
+	"schnorarr/internal/receiverhttp"
 	"schnorarr/internal/storage"
 	"schnorarr/internal/sync"
 )
@@ -121,7 +121,11 @@ func startSyncEngines(wsHub *websocket.Hub, healthState *health.State, notifier 
 				return fmt.Errorf("source storage: %w", err)
 			}
 			if host != "" {
-				if err := storage.CheckRemote(context.Background(), fmt.Sprintf("http://%s:8080/api/storage-ready?path=%s", host, url.QueryEscape(remotePath)), token); err != nil {
+				targetURL, err := receiverhttp.Endpoint(host, "/api/storage-ready", url.Values{"path": {remotePath}})
+				if err != nil {
+					return fmt.Errorf("destination storage: %w", err)
+				}
+				if err := storage.CheckRemote(context.Background(), targetURL, token); err != nil {
 					return fmt.Errorf("destination storage: %w", err)
 				}
 				return nil
@@ -304,8 +308,12 @@ func checkReceiverHealth(healthState *health.State, engines []*sync.Engine, late
 	if destHost == "" {
 		return
 	}
-	targetURL := fmt.Sprintf("http://%s:8080/health", destHost)
-	client := http.Client{Timeout: 5 * time.Second}
+	targetURL, err := receiverhttp.Endpoint(destHost, "/health", nil)
+	if err != nil {
+		healthState.ReportReceiverStatus(false, "Receiver API transport configuration is invalid", "", "")
+		return
+	}
+	client := receiverhttp.Client(5 * time.Second)
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
 	for range ticker.C {

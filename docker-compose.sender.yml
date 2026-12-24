@@ -3,6 +3,8 @@ services:
     build: .
     environment:
       - MODE=sender
+      - ENGINE_API_PORT=${ENGINE_API_PORT:-}
+      - ENGINE_API_HTTP_OVER_TUNNEL=${ENGINE_API_HTTP_OVER_TUNNEL:-false}
       - DEST_HOST=${DEST_HOST:-receiver}
       - DEST_MODULE=video-sync
       - SYNC_INCLUDE=*.mkv,*.mp4,*.avi
