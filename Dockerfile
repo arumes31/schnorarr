@@ -25,6 +25,9 @@ FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c60
 
 # Install necessary packages
 RUN apk add --no-cache \
+    'busybox>=1.38.0-r13' \
+    'busybox-binsh>=1.38.0-r13' \
+    'ssl_client>=1.38.0-r13' \
     rsync \
     inotify-tools \
     tailscale \
@@ -32,7 +35,7 @@ RUN apk add --no-cache \
     ca-certificates \
     iptables \
     ip6tables \
-    shadow \
+    'shadow>=4.20.5-r0' \
     coreutils
 
 # Create data and config directories
