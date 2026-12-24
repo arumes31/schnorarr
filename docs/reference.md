@@ -274,7 +274,7 @@ popup in the new filename.
 | :--- | :--- | :--- |
 | `MODE` | `sender` or `receiver` | `sender` |
 | `AUTH_ENABLED` | Dashboard login. Only the literal `false` disables it | `true` |
-| `ADMIN_USER` / `ADMIN_PASS` | Dashboard credentials. If `ADMIN_PASS` is unset (or the old default `schnorarr`), a temporary password is printed in the container log at each start | `admin` / generated |
+| `ADMIN_USER` / `ADMIN_PASS` | Dashboard credentials. If `ADMIN_PASS` is unset (or the old default `schnorarr`), a temporary password is stored in the owner-only `/config/.dashboard_initial_password` file at each start; it is not logged | `admin` / generated |
 | `RSYNC_USER` | rsync user name | - |
 | `RSYNC_PASSWORD` | **Required.** Shared secret for rsync, also authenticates the sender's calls to the receiver API | - |
 | `ENGINE_API_KEY` | Separate shared secret for the receiver API (`/api/manifest`, `/api/stat`, `/api/delete`). Must match on both sides | `RSYNC_PASSWORD` |
@@ -335,7 +335,9 @@ Scans use 8 parallel workers to keep CPU use low.
   reject cross-origin requests.
   The session cookie is `Secure` only over HTTPS (directly or via a proxy sending
   `X-Forwarded-Proto: https`), so put the dashboard behind a TLS reverse proxy if it
-  is reachable beyond your LAN.
+  is reachable beyond your LAN. When using the generated password, an authorized
+  operator can retrieve it with `docker exec <container> cat /config/.dashboard_initial_password`.
+  If an older startup log was shared, restart with a newly provisioned `ADMIN_PASS`.
 - **Engine API.** Five wrong keys on an endpoint block that IP for up to 15 minutes, including a
   sender with a mistyped key. The rsync daemon has no such limit, so use a long
   random `RSYNC_PASSWORD`.
