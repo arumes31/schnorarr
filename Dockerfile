@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Build Stage
-FROM golang:1.27.5-alpine3.24@sha256:b06f2e2c1335c73a9a528db388690cf5190e2d93d1352bfe962ddd2cfc21b968 AS builder
+FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS builder
 WORKDIR /app
 
 # Copy dependency files first for better layer caching
@@ -21,7 +21,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go build -ldflags="-w -s" -o monitor ./cmd/monitor
 
 # Final Stage
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 # Install necessary packages
 RUN apk add --no-cache \
