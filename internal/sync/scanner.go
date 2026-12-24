@@ -9,10 +9,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"schnorarr/internal/storage"
 	"strings"
 	"sync"
 	"time"
+
+	"schnorarr/internal/receiverhttp"
+	"schnorarr/internal/storage"
 )
 
 // Scanner handles directory traversal and manifest building
@@ -245,7 +247,10 @@ func (s *Scanner) ScanRemote(uri string) (*Manifest, error) {
 		}
 	}
 
-	apiURL := fmt.Sprintf("http://%s:8080/api/manifest?path=%s", destHost, url.QueryEscape(remotePath))
+	apiURL, err := receiverhttp.Endpoint(destHost, "/api/manifest", url.Values{"path": {remotePath}})
+	if err != nil {
+		return nil, err
+	}
 
 	log.Printf("[Scanner] Requesting remote manifest from API: %s", apiURL)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -256,7 +261,7 @@ func (s *Scanner) ScanRemote(uri string) (*Manifest, error) {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 	setEngineAPIKey(req)
-	client := &http.Client{CheckRedirect: RefuseRedirect}
+	client := engineHTTPClient
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to contact receiver API at %s: %w", destHost, err)

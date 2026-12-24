@@ -278,6 +278,8 @@ popup in the new filename.
 | `RSYNC_USER` | rsync user name | - |
 | `RSYNC_PASSWORD` | **Required.** Shared secret for rsync, also authenticates the sender's calls to the receiver API | - |
 | `ENGINE_API_KEY` | Separate shared secret for the receiver API (`/api/manifest`, `/api/stat`, `/api/delete`). Must match on both sides | `RSYNC_PASSWORD` |
+| `ENGINE_API_PORT` | Receiver port for its control API, independent of the rsync port | `443` for HTTPS; `8080` in explicit tunnel mode |
+| `ENGINE_API_HTTP_OVER_TUNNEL` | Allow HTTP only when the receiver API is reached over a private, independently authenticated and encrypted tunnel (such as a verified tailnet route). Never use for an untrusted LAN or exposed port. | `false` |
 | `TAILSCALE_AUTHKEY` | Tailscale auth key for the built-in mesh VPN | - |
 | `TAILSCALE_UP_ARGS` | Extra arguments for `tailscale up` | - |
 | `DB_PATH` | SQLite database file | `/config/history.db` |
@@ -326,6 +328,17 @@ Scans use 8 parallel workers to keep CPU use low.
 - **Receiver auth.** The receiver refuses to start without `RSYNC_PASSWORD` (or with
   the old `secretpassword` default). The same secret, or `ENGINE_API_KEY`,
   authenticates the sender's manifest, stat and delete calls.
+- **Protect the receiver control connection.** Sender control requests (manifest,
+  file metadata, deletes, storage readiness and health) now default to HTTPS with
+  certificate verification. Expose the receiver's HTTP service only behind a TLS
+  reverse proxy with a certificate trusted by the sender and valid for the
+  configured receiver hostname. Set `ENGINE_API_PORT` if it is not 443.
+  Existing deployments already using an authenticated encrypted private tunnel
+  can set `ENGINE_API_HTTP_OVER_TUNNEL=true` on the sender to retain direct HTTP
+  on port 8080. Verify the configured host resolves through that tunnel first.
+  This option does not create or verify a tunnel, and TLS failure never falls
+  back to HTTP. Keep the receiver's direct HTTP port inaccessible from untrusted
+  networks. These settings do not encrypt the separate rsync transport.
 - **Dashboard login** is on by default, including in the published image. Older
   images baked in `AUTH_ENABLED=false`; if you relied on that, set it explicitly,
   ideally only on a loopback or VPN-bound port. Five failed logins block that IP for
